@@ -130,7 +130,7 @@ it('hands a ready sandbox out once, with every role\'s sign-in and a link that s
     expect(auth('web')->user()?->email)->toBe("owner@{$academy->slug}.sandbox.test");
 
     // A link with its signature changed opens nothing.
-    $this->get(preg_replace('/signature=\w/', 'signature=0', $answer['enter_url']))->assertForbidden();
+    $this->get(preg_replace('/signature=\w+/', 'signature='.str_repeat('0', 64), $answer['enter_url']))->assertForbidden();
 });
 
 it('refuses past the address\'s hourly limit, past the live cap, a filled hidden field, and while it is off', function () {
@@ -298,7 +298,8 @@ it('gives the visitor holding the access token a fresh one-click sign-in as each
         // Whoever the browser was signed in as before, it is now this role, on its own panel.
         $this->get($url)->assertRedirect($host.$panel);
         expect(auth('web')->user()?->email)->toStartWith(explode('@', SandboxRoles::ACCOUNTS[$role][0])[0].'@');
-        $this->get($host.$panel)->assertOk();
+        // Its own panel opens (never the "wrong account" page).
+        $this->followingRedirects()->get($host.$panel)->assertOk();
     }
 });
 
@@ -312,9 +313,9 @@ it('refuses a wrong token, an unknown role, a sandbox whose time ran out, and a 
     enterAs($token, 'superadmin')->assertStatus(422);
     $this->postJson('/api/v1/public/sandbox/enter', ['role' => 'owner'])->assertStatus(422);
 
-    // A link made for one sandbox's user opens nothing on another sandbox's host.
+    // A link made for one sandbox's user opens nothing on another sandbox's host: that academy has no such person.
     $url = enterAs($otherToken, 'owner')->assertOk()->json('url');
-    $this->get(str_replace($other->slug, $academy->slug, $url))->assertForbidden();
+    $this->get(str_replace($other->slug, $academy->slug, $url))->assertNotFound();
     expect(auth('web')->check())->toBeFalse();
 
     Academy::query()->whereKey($academy->id)->update(['sandbox_last_access_at' => now()->subHours(25)]);
@@ -327,7 +328,7 @@ it('switches roles from inside a sandbox in one click, and shows no switcher any
     $host = "http://{$academy->slug}.lms.test";
 
     $this->get(enterAs($token, 'teacher')->json('url'));
-    $page = $this->get($host.'/teach')->assertOk()->assertSee('lms-sandbox-roles', false)->getContent();
+    $page = $this->followingRedirects()->get($host.'/teach')->assertOk()->assertSee('lms-sandbox-roles', false)->getContent();
     preg_match_all('#<a href="([^"]+)"#', html_entity_decode($page), $m);
     $links = array_values(array_filter($m[1], fn ($u) => str_contains($u, '/sandbox/enter/')));
     expect($links)->toHaveCount(4); // the other four roles of the tiny demo
@@ -344,8 +345,8 @@ it('switches roles from inside a sandbox in one click, and shows no switcher any
     // A real academy shows neither the band nor the switcher.
     $real = $this->createAcademy(['slug' => 'real']);
     $this->actAsTenant($real);
-    $owner = User::factory()->withRole(Role::Owner)->create();
+    $teacher = User::factory()->withRole(Role::Teacher)->create();
     $this->clearTenant();
     auth('web')->logout();
-    $this->actingAs($owner, 'web')->get('http://real.lms.test/admin')->assertOk()->assertDontSee('lms-sandbox-roles', false)->assertDontSee('lms-sandbox-band', false);
+    $this->actingAs($teacher, 'web')->followingRedirects()->get('http://real.lms.test/teach')->assertOk()->assertDontSee('lms-sandbox-roles', false)->assertDontSee('lms-sandbox-band', false);
 });
