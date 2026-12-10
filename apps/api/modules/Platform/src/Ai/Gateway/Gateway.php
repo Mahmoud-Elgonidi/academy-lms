@@ -112,7 +112,7 @@ final class Gateway
                 throw new AiFailed($why, needed: $why === 'quota' ? app(AiCreditRates::class)->least($capability) : null);
             }
         }
-        if (PlatformAcademyAi::demo()) {
+        if (PlatformAcademyAi::demo() || PlatformAcademyAi::sandbox()) {
             return new ResolvedRoute([new Step(EngineSpec::demo())], 'demo');
         }
 

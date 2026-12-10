@@ -33,12 +33,14 @@ use Modules\Platform\Commands\MeasureUsageCommand;
 use Modules\Platform\Commands\MeteringCommand;
 use Modules\Platform\Commands\ServicesCommand;
 use Modules\Platform\Commands\ShowPlatformCode;
+use Modules\Platform\Commands\SweepSandboxes;
 use Modules\Platform\Commands\SweepSignupRequests;
 use Modules\Platform\Console\ConsoleService;
 use Modules\Platform\Contracts\AccountDirectory;
 use Modules\Platform\Contracts\BrandingApi;
 use Modules\Platform\Contracts\ConsoleApi;
 use Modules\Platform\Contracts\PlatformApi;
+use Modules\Platform\Contracts\Sandboxes;
 use Modules\Platform\Contracts\TenantDirectory;
 use Modules\Platform\Directory\EloquentTenantDirectory;
 use Modules\Platform\Directory\PlatformAccountDirectory;
@@ -68,6 +70,7 @@ use Modules\Platform\Payments\StripeClient;
 use Modules\Platform\Plans\PlanUsage;
 use Modules\Platform\Plans\PlatformAcademyPlan;
 use Modules\Platform\PlatformService;
+use Modules\Platform\Sandbox\PlatformSandboxes;
 use Modules\Platform\Settings\PlatformSettings;
 use Modules\Platform\Setup\BrandingStep;
 use Modules\Platform\Setup\ModulesStep;
@@ -100,6 +103,7 @@ final class PlatformServiceProvider extends ServiceProvider
         $this->app->singleton(PlatformApi::class, PlatformService::class);
         $this->app->singleton(ConsoleApi::class, ConsoleService::class);
         $this->app->singleton(AccountDirectory::class, PlatformAccountDirectory::class);
+        $this->app->singleton(Sandboxes::class, PlatformSandboxes::class);
 
         // Scoped: built once per request for the request's academy.
         $this->app->scoped(BrandingService::class);
@@ -165,7 +169,7 @@ final class PlatformServiceProvider extends ServiceProvider
             }
         });
         if ($this->app->runningInConsole()) {
-            $this->commands([CreatePlatformAdmin::class, ShowPlatformCode::class, MeasureUsageCommand::class, MeteringCommand::class, HealthCommand::class, MailTestCommand::class, ServicesCommand::class, SweepSignupRequests::class]);
+            $this->commands([CreatePlatformAdmin::class, ShowPlatformCode::class, MeasureUsageCommand::class, MeteringCommand::class, HealthCommand::class, MailTestCommand::class, ServicesCommand::class, SweepSignupRequests::class, SweepSandboxes::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('platform:usage')->dailyAt('02:10')->withoutOverlapping()->onOneServer();
@@ -179,6 +183,8 @@ final class PlatformServiceProvider extends ServiceProvider
             // Each outside service tried once a day, so a credit run out or a key refused is heard on a quiet day too.
             $schedule->command('platform:services')->dailyAt('06:40')->withoutOverlapping()->onOneServer();
             $schedule->command('platform:site-sweep')->dailyAt('03:20')->onOneServer();
+            // Sandbox academies idle past SANDBOX_TTL_HOURS leave whole.
+            $schedule->command('platform:sandbox-sweep')->hourlyAt(23)->withoutOverlapping()->onOneServer();
         });
 
         // For an uptime monitor (HEALTH_TOKEN): statuses only, no session, no academy.

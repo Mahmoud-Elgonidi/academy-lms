@@ -442,6 +442,15 @@ health page shows their date, and the files refused this week.
 - **To turn it off:** `UPLOAD_SCANNER=none`, `COMPOSE_PROFILES=`, `docker compose up -d web worker`,
   `docker compose stop clamav`.
 
+## Sandbox academies
+
+"Try it yourself" on the landing page (`SANDBOX_*` settings, docs/architecture/02, section 30).
+
+- **Before turning it on** (`SANDBOX_ENABLED=true`), once per database, as the superuser: `GRANT SET ON PARAMETER session_replication_role TO lms_owner;` (it is in `database/setup/roles.sql` for new servers). Without it the hourly sweep cannot remove a sandbox (its append-only tables refuse a delete) and `platform:sandbox-sweep` reports each failure.
+- The pool: `docker compose exec app php artisan sandbox:pool` fills it now (2-3 minutes each). The worker for the `designer` queue must run (it does in the image).
+- A sandbox to remove now: set its `sandbox_last_access_at` back a day in the console's database, then `php artisan platform:sandbox-sweep`.
+- Turning it off: `SANDBOX_ENABLED=false`; live sandboxes keep working until their time runs out and are swept as usual.
+
 ## A government changed its clock rules (tzdata)
 
 The rules come with the images. PHP's are the `timezonedb` extension, the latest at the image's

@@ -12,6 +12,7 @@ use Modules\Platform\Models\SaasPlan;
 use Modules\Platform\Models\SaasSubscription;
 use Modules\Platform\Plans\Requests\PlanRequestMail;
 use Modules\Platform\Plans\Requests\PlanRequests;
+use Modules\Platform\Sandbox\NotInSandbox;
 
 /**
  * The academy asks for a bigger plan (Settings › Academy plan, or the
@@ -30,6 +31,7 @@ final class RequestPlanUpgrade
     /** @throws ValidationException */
     public function handle(?string $planId, ?string $note, string $userId): PlanUpgradeRequest
     {
+        NotInSandbox::check();
         $academy = $this->requests->authorizeAcademy();
         $note = filled($note) ? trim((string) $note) : null;
         $planId = filled($planId) ? (string) $planId : null;

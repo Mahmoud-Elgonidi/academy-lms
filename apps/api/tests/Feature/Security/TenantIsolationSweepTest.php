@@ -165,7 +165,9 @@ it('keeps every record of one academy out of reach of another academy\'s people'
 
         foreach ($routes->filter(fn ($r) => str_starts_with($r->uri(), 'api/v1/')) as $route) {
             $params = $route->parameterNames();
-            if (array_diff($params, array_keys($this->ids)) !== [] || in_array($route->uri(), ['api/v1/realtime/auth', 'api/v1/auth/logout'], true)) {
+            if (array_diff($params, array_keys($this->ids)) !== [] || in_array($route->uri(), ['api/v1/realtime/auth', 'api/v1/auth/logout'], true)
+                // The public sandbox's door belongs to no academy (it makes one; SandboxTest covers it).
+                || str_starts_with($route->uri(), 'api/v1/public/sandbox')) {
                 continue;   // a provider's name, the demo has none of it, or it would end this token
             }
             $uri = $route->uri();

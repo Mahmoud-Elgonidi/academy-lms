@@ -15,6 +15,7 @@ use Modules\Platform\Payments\StripeClient;
 use Modules\Platform\Payments\StripeException;
 use Modules\Platform\Plans\PlatformAcademyPlan;
 use Modules\Platform\Plans\Requests\PlanRequests;
+use Modules\Platform\Sandbox\NotInSandbox;
 use Modules\SharedKernel\Plans\Feature;
 use Modules\SharedKernel\Plans\Limit;
 
@@ -46,6 +47,7 @@ final class StartTopUpCheckout
      */
     public function handle(string $packId, bool $saveCard, string $userId): array
     {
+        NotInSandbox::check();
         $tenant = $this->requests->authorizeAcademy();
         $academy = Academy::query()->findOrFail($tenant->id);
         $pack = TopUpPack::query()->offered()->find($packId);

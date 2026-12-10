@@ -7,7 +7,7 @@ return [
     // Who a message spoke of, once their account was erased.
     'erased_person' => 'a deleted account',
     'statuses' => ['held' => 'Waiting for quiet hours', 'queued' => 'On its way', 'sent' => 'Sent', 'failed' => 'Failed', 'skipped' => 'Not sent'],
-    'reasons' => ['no_address' => 'No address for this channel (email, number or device)', 'inactive' => 'Account suspended', 'test_address' => 'A demo address (.test), never sent to a mail server'],
+    'reasons' => ['no_address' => 'No address for this channel (email, number or device)', 'inactive' => 'Account suspended', 'test_address' => 'A demo address (.test), never sent to a mail server', 'sandbox' => 'A demo account: nothing is sent outside the platform'],
     'devices' => '{1} one device|[2,*] :n devices',
     'preferences' => [
         'categories' => [

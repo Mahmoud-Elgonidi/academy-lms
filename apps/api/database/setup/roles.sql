@@ -38,3 +38,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE lms_owner IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO lms_app, lms_platform;
 ALTER DEFAULT PRIVILEGES FOR ROLE lms_owner IN SCHEMA public
     GRANT EXECUTE ON FUNCTIONS TO lms_app, lms_platform;
+
+-- Removing a whole sandbox academy (Platform\Sandbox\PurgeSandbox) deletes its rows from append-only tables
+-- whose triggers refuse a delete: lms_owner may switch triggers off for that one transaction (Postgres 15+).
+-- Only the owner, never lms_app or lms_platform.
+GRANT SET ON PARAMETER session_replication_role TO lms_owner;

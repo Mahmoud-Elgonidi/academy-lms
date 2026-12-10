@@ -63,6 +63,7 @@ final class AcademyPanelProvider extends PanelProvider
             ->default()
             ->id('academy')
             // Live screens: one socket per page (Reverb, EnableBrowserEcho below) for the bell and any live part, and the helper they share.
+            ->renderHook(PanelsRenderHook::BODY_START, fn () => view('shared::sandbox.banner'))
             ->renderHook(PanelsRenderHook::SCRIPTS_AFTER, fn () => view('shared::live'))
             // Motion: pages slide in, cards follow, bars fill, numbers count up; none for reduced motion.
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('shared::motion.styles'))

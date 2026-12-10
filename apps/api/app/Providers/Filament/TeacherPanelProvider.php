@@ -47,6 +47,7 @@ final class TeacherPanelProvider extends PanelProvider
         return $panel
             ->id('teach')
             // Live screens: one socket per page (Reverb, EnableBrowserEcho below) for the bell and any live part, and the helper they share.
+            ->renderHook(PanelsRenderHook::BODY_START, fn () => view('shared::sandbox.banner'))
             ->renderHook(PanelsRenderHook::SCRIPTS_AFTER, fn () => view('shared::live'))
             // A homework's game, tried before it is sent, opens in a sandboxed frame through the shared player.
             ->renderHook(PanelsRenderHook::SCRIPTS_AFTER, fn () => view('shared::games.player'))

@@ -40,6 +40,7 @@
         <server name="PLATFORM_DOMAIN" value="lms.test" force="true"/>
         <server name="PLATFORM_DEV_ACADEMY" value="" force="true"/>
         <env name="MAIL_MAILER" value="array" force="true"/>
+        <env name="SANDBOX_ENABLED" value="false" force="true"/>
         <server name="MAIL_MAILER" value="array" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync" force="true"/>
         <server name="QUEUE_CONNECTION" value="sync" force="true"/>

@@ -2,6 +2,7 @@
 
 namespace Modules\Classroom\Video;
 
+use Closure;
 use InvalidArgumentException;
 use Modules\Classroom\Video\LiveKit\LiveKitProvider;
 
@@ -16,6 +17,12 @@ final class ProviderManager
 {
     /** What config/classroom.php falls back to; fine on a laptop, never on a real server. */
     public const LIVEKIT_DEV_SECRET = 'local-dev-secret-not-for-production-0001';
+
+    /**
+     * @param  (Closure(): bool)|null  $linksOnly  true while the current academy may use only outside links
+     *                                             (a visitor's sandbox: ClassroomServiceProvider; the adapters know no tenancy)
+     */
+    public function __construct(private readonly ?Closure $linksOnly = null) {}
 
     public function get(string $provider): VideoProvider
     {
@@ -46,6 +53,11 @@ final class ProviderManager
     /** @return list<string> the providers an academy may choose on this server */
     public function available(): array
     {
+        // A visitor's sandbox academy costs no video minutes: its lessons go by the teacher's outside link.
+        if ($this->linksOnly !== null && ($this->linksOnly)()) {
+            return ['external'];
+        }
+
         return $this->liveKitReady() ? ['livekit', 'external'] : ['external'];
     }
 

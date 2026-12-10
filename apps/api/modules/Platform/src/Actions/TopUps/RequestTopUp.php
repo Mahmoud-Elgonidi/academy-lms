@@ -13,6 +13,7 @@ use Modules\Platform\Plans\PlanFormat;
 use Modules\Platform\Plans\PlatformAcademyPlan;
 use Modules\Platform\Plans\Requests\PlanRequestMail;
 use Modules\Platform\Plans\Requests\PlanRequests;
+use Modules\Platform\Sandbox\NotInSandbox;
 use Modules\SharedKernel\Plans\Feature;
 use Modules\SharedKernel\Plans\Limit;
 
@@ -36,6 +37,7 @@ final class RequestTopUp
     /** @throws ValidationException */
     public function handle(string $packId, ?string $note, string $userId): UsageTopUp
     {
+        NotInSandbox::check();
         $academy = $this->requests->authorizeAcademy();
         $note = filled($note) ? trim((string) $note) : null;
         Validator::make(['note' => $note], ['note' => ['nullable', 'string', 'max:'.self::NOTE_MAX]], [], ['note' => __('platform::topups.fields.note')])->validate();

@@ -54,6 +54,7 @@ final class FamilyPanelProvider extends PanelProvider
             ->maxContentWidth('6xl')
             ->pages([FamilyHome::class])
             // Live screens: one socket per page (Reverb, EnableBrowserEcho below), and the helper they share.
+            ->renderHook(PanelsRenderHook::BODY_START, fn () => view('shared::sandbox.banner'))
             ->renderHook(PanelsRenderHook::SCRIPTS_AFTER, fn () => view('shared::live'))
             // Games open in sandboxed frames through the shared player.
             ->renderHook(PanelsRenderHook::SCRIPTS_AFTER, fn () => view('shared::games.player'))

@@ -235,6 +235,22 @@ DEMO_PASSWORD=$(secret | cut -c1-16)
 DEMO_PLATFORM_2FA_SECRET=$(head -c 20 /dev/urandom | base32 | tr -d '=\n')
 BILLING_DEMO_GATEWAY=$demo_gateway
 
+# The public sandbox ("Try it yourself" on the landing page): off until the
+# landing page that calls it is live. Each visitor gets a whole copy of the demo
+# academy for SANDBOX_TTL_HOURS after their last sign-in; SANDBOX_POOL_SIZE are
+# kept ready (each takes 2-3 minutes and ~1.5 MB of rows to make), at most
+# SANDBOX_MAX_LIVE at once, SANDBOX_PER_IP_PER_HOUR per address. Needs
+# RUNBOOKS.md, "Sandbox academies" (one GRANT) before the first one is removed.
+SANDBOX_ENABLED=false
+SANDBOX_TTL_HOURS=24
+SANDBOX_POOL_SIZE=2
+SANDBOX_MAX_LIVE=50
+SANDBOX_PER_IP_PER_HOUR=3
+SANDBOX_PLAN=pro
+SANDBOX_PORTAL=true
+SANDBOX_LANDING_URL=https://sanadlms.com
+SANDBOX_ALLOWED_ORIGINS=https://sanadlms.com,https://www.sanadlms.com
+
 # Malware scanning of uploads (RUNBOOKS.md, "Scanning uploads"): off until the server can spare
 # about 1.5 GB of memory for clamd; then COMPOSE_PROFILES=scan and UPLOAD_SCANNER=clamav.
 COMPOSE_PROFILES=

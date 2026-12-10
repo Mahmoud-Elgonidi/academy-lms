@@ -21,6 +21,7 @@ use Modules\Classroom\Http\Controllers\RecordingMediaController;
 use Modules\Classroom\Privacy\RecordingsData;
 use Modules\Classroom\Queries\VideoMinutes;
 use Modules\Classroom\Recordings\AllRecordingHolds;
+use Modules\Classroom\Video\ProviderManager;
 use Modules\Communication\Contracts\NotificationLinks;
 use Modules\Platform\Contracts\TenantDirectory;
 use Modules\Scheduling\Contracts\AttendanceApi;
@@ -37,6 +38,8 @@ final class ClassroomServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../../config/classroom.php', 'classroom');
         // Every module's reasons to keep a lesson's recordings (tagged RecordingHolds::SOURCES), asked together.
         $this->app->bind(RecordingHolds::class, AllRecordingHolds::class);
+        // A visitor's sandbox academy costs no video minutes: its lessons go by the teacher's outside link.
+        $this->app->bind(ProviderManager::class, fn ($app) => new ProviderManager(fn (): bool => $app->make(TenantContext::class)->inSandbox()));
         $this->app->singleton(ClassPage::class, ClassPageViewers::class);
     }
 

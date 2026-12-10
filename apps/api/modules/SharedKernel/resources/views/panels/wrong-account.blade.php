@@ -19,6 +19,7 @@
         button, a.btn { display: block; width: 100%; box-sizing: border-box; border-radius: .7rem; padding: .7rem 1rem; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
         button { background: var(--brand); color: #fff; border: 1px solid var(--brand); }
         a.btn { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+        .lms-sandbox-roles-page { display: grid; gap: .45rem; border-top: 1px solid var(--line); padding-top: .9rem; }
         :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
     </style>
 </head>
@@ -35,6 +36,8 @@
             <a class="btn" href="{{ $own }}">{{ __('shared::panels.wrong.own', ['area' => $ownArea]) }}</a>
         @endif
     </div>
+    {{-- In a visitor's sandbox: straight in as another role of it (the Sandbox module, when installed). --}}
+    @includeIf('sandbox::switcher', ['style' => 'page'])
 </main>
 </body>
 </html>
