@@ -74,6 +74,8 @@ final class DemoPayrollSeeder extends Seeder
         }
         if ($khaled = $teacher('khaled@demo.test')) {
             $adjust->handle($khaled, 'deduction', '200', 'غياب عن حصة من دون إبلاغ (القاعدة 9).', $accountant, $last);
+            // This month too, so his earnings page opens on both kinds.
+            $adjust->handle($khaled, 'bonus', '120', 'مكافأة: كل تقارير الأسبوع الماضي في موعدها.', $accountant, $current);
         }
         if ($nour = $teacher('nour@demo.test')) {
             $adjust->handle($nour, 'bonus', '150', 'غطّت حصة بديلة لزميلة في إجازة.', $accountant, $current);

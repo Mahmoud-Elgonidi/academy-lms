@@ -114,14 +114,50 @@ final class DemoCrmSeeder extends Seeder
         $log->handle($malek, 'call', 'يرى أن الباقة غالية، وسيعود بعد الامتحانات.', $sales);
         $lost->handle($malek, 'price', 'نتواصل معه مرة أخرى آخر الشهر.', $sales);
         $ago($malek, 120);
+
+        // Khaled (the sandbox's teacher) has his own trials: one coming, one yesterday waiting for his
+        // assessment, one assessed, and one that subscribed with him (his "subscribed after the trial").
+        $khaled = $id('khaled@demo.test');
+        $khaledSubject = $khaled ? DB::table('enrollments')->where('teacher_id', $khaled)->value('subject_id') : null;
+        if ($khaled && $khaledSubject) {
+            $hamza = $lead(['contact_name' => 'أبو حمزة', 'phone_e164' => '+966551230011', 'country' => 'SA', 'timezone' => 'Asia/Riyadh', 'for_child' => true,
+                'learner_name' => 'حمزة', 'learner_birth_year' => 2012, 'subject_id' => $khaledSubject, 'preferred_days' => [1, 2, 3, 4, 5, 6, 7], 'preferred_from' => 8, 'preferred_to' => 23, 'source' => 'website']);
+            $lina = $lead(['contact_name' => 'لينا حسن', 'phone_e164' => '+971551230012', 'country' => 'AE', 'timezone' => 'Asia/Dubai', 'for_child' => false,
+                'subject_id' => $khaledSubject, 'preferred_days' => [1, 3], 'preferred_from' => 19, 'preferred_to' => 22, 'source' => 'instagram']);
+            $omar = $lead(['contact_name' => 'أم عمر', 'phone_e164' => '+201001230113', 'country' => 'EG', 'timezone' => 'Africa/Cairo', 'for_child' => true,
+                'learner_name' => 'عمر', 'learner_birth_year' => 2011, 'subject_id' => $khaledSubject, 'preferred_days' => [6, 2], 'preferred_from' => 18, 'preferred_to' => 21, 'source' => 'google']);
+            $luay = $lead(['contact_name' => 'لؤي عادل', 'phone_e164' => '+96599123014', 'country' => 'KW', 'timezone' => 'Asia/Kuwait', 'for_child' => false,
+                'subject_id' => $khaledSubject, 'preferred_days' => [6, 7, 1, 2, 3, 4], 'preferred_from' => 15, 'preferred_to' => 23, 'source' => 'referral']);
+            foreach ([[$lina, 1], [$omar, 4], [$luay, 9]] as [$l, $days]) {
+                $log->handle($l, 'whatsapp', 'اتفقنا على موعد التجربة.', $sales);
+                $this->bookPast($l, $learner->handle($l, $sales), $khaled, $khaledSubject, $now->subDays($days), $schedule, $join, $sales);
+            }
+            $deadlines->handle($now);
+            if (($trial = LeadTrial::query()->where('lead_id', $omar->id)->where('status', 'attended')->first()) !== null) {
+                $assess->handle($trial, ['level' => 'يميّز أقسام الكلمة، ويحتاج إلى تدريب على الإعراب.', 'plan_id' => $plan?->id, 'per_week' => 2,
+                    'notes' => 'منتبه ويسأل كثيرًا. حصتان في الأسبوع مناسبتان.'], $trial->teacher_id);
+            }
+            if (($trial = LeadTrial::query()->where('lead_id', $luay->id)->where('status', 'attended')->first()) !== null) {
+                $assess->handle($trial, ['level' => 'يقرأ جيدًا، ويحتاج إلى قواعد الإملاء والكتابة.', 'plan_id' => $plan?->id, 'per_week' => 2,
+                    'notes' => 'جادّ ويريد أن يكتب رسائل العمل بالعربية.'], $trial->teacher_id);
+                if ($plan !== null && ($region = collect($billing->regions())->first(fn ($r) => $r->isDefault)) !== null) {
+                    $this->enrolAfterTrial($luay->refresh(), $khaled, $plan->id, $region->id, $find, $hold, $enroll, $owner ?? $sales, $now);
+                }
+            }
+            $log->handle($hamza, 'call', 'اتفقنا على تجربة مع أ. خالد بعد يومين.', $sales);
+            $this->bookAhead($hamza, $learner->handle($hamza, $sales), $find, $hold, $confirm, $sales, $now, $khaled);
+        }
     }
 
     /** The first free time that suits them in the next week, with a teacher who gives trials. */
-    private function bookAhead(Lead $lead, string $learnerId, FindTeachersQuery $find, PlaceBookingHold $hold, ConfirmBooking $confirm, string $by, CarbonImmutable $now): void
+    private function bookAhead(Lead $lead, string $learnerId, FindTeachersQuery $find, PlaceBookingHold $hold, ConfirmBooking $confirm, string $by, CarbonImmutable $now, ?string $teacher = null): void
     {
         $windows = array_map(fn (int $d) => ['weekday' => $d, 'start' => $lead->preferred_from * 60, 'end' => $lead->preferred_to * 60], $lead->preferred_days);
         $pref = new StudentPreference($lead->timezone, $windows, 1, 30, $now->addDay()->setTimezone($lead->timezone)->startOfDay(), 2, 1);
         foreach ($find->run(new TeacherSearch((string) $lead->subject_id, $pref, forTrial: true, searcherId: $by)) as $result) {
+            if ($teacher !== null && $result['teacher']->id !== $teacher) {
+                continue;
+            }
             foreach ($result['candidates'] as $candidate) {
                 try {
                     $batch = $hold->handle($result['teacher']->id, $learnerId, [min($candidate->occurrences)], 30, $by);
@@ -156,7 +192,7 @@ final class DemoCrmSeeder extends Seeder
     }
 
     /** Weekly lessons with the trial's teacher, twice a week from next week, enrolled the way Find a teacher enrols. */
-    private function enrolAfterTrial(Lead $lead, string $teacherId, string $planId, string $regionId, FindTeachersQuery $find, PlaceBookingHold $hold, EnrollStudent $enroll, string $by, CarbonImmutable $now): void
+    private function enrolAfterTrial(Lead $lead, string $teacherId, string $planId, string $regionId, FindTeachersQuery $find, PlaceBookingHold $hold, EnrollStudent $enroll, string $by, CarbonImmutable $now, ?string $teacher = null): void
     {
         $windows = array_map(fn (int $d) => ['weekday' => $d, 'start' => 15 * 60, 'end' => 23 * 60], [6, 7, 1, 2, 3, 4]);
         $pref = new StudentPreference($lead->timezone, $windows, 2, 30, $now->addWeek()->setTimezone($lead->timezone)->startOfDay(), 8, 8);

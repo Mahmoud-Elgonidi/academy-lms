@@ -83,7 +83,8 @@ class DemoEnrollmentsSeeder extends Seeder
             // Minutes late to each lesson (within the share of the lesson that still completes it), and the one left early.
             $late = [1, 6, 1, 3, 1, $minutes > 30 ? 11 : 7, 1];
             foreach ($past->values() as $i => $session) {
-                CarbonImmutable::setTestNow($session->starts_at->addMinute());
+                // Khaled came four minutes late once (his performance page has a lateness to show).
+                CarbonImmutable::setTestNow($session->starts_at->addMinutes($teacher === 'khaled' && $i === 3 ? 4 : 1));
                 if ($i !== $teacherMissed) {
                     $join->handle($session, $session->teacher_id);
                 }
