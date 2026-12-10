@@ -19,8 +19,8 @@ use Modules\SharedKernel\Tenancy\TenantContext;
 /**
  * The demo academy records lessons when the teacher starts it: Nour and
  * Sara agreed themselves, Khaled's contract has the clause (recorded by the
- * office); Yousef's and Maryam's guardians agreed, Ziad's has not yet. Their
- * last lessons have recordings (a short clip made here, as the recorder would
+ * office); the families agreed (the adults themselves). Their last lessons
+ * have recordings (a short clip made here, as the recorder would
  * leave it): some opened by the family or the office, one held over a
  * dispute, one that never recorded, and one whose days were up.
  */
@@ -32,7 +32,7 @@ final class DemoRecordingsSeeder extends Seeder
         $owner = (string) $id('owner@demo.test');
         $settings->handle(['recording' => 'manual', 'recording_media' => 'by_age', 'recording_days' => 30, 'recording_family' => true, 'recording_teacher' => true], $owner);
 
-        foreach (['nour@demo.test', 'sara@demo.test'] as $teacher) {
+        foreach (['nour@demo.test', 'sara@demo.test', 'mahmoud@demo.test', 'ahmed@demo.test'] as $teacher) {
             if ($t = $id($teacher)) {
                 $give->handle($t, $t);
             }
@@ -40,7 +40,10 @@ final class DemoRecordingsSeeder extends Seeder
         if ($khaled = $id('khaled@demo.test')) {
             $paper->handle($khaled, $owner, 'بند التسجيل في عقد المعلّم، وُقّع في سبتمبر 2026');
         }
-        foreach (['yousef' => 'yousef.guardian', 'maryam' => 'maryam.guardian'] as $student => $guardian) {
+        // The learners the sandbox's roles sign in as too, so every family and Khaled have lessons to watch.
+        $families = ['yousef' => 'yousef.guardian', 'maryam' => 'maryam.guardian', 'ziad' => 'ziad.guardian', 'fahd' => 'abdullah.otaibi',
+            'karim' => 'hala.guardian', 'nada' => 'hala.guardian', 'reem' => 'reem'];
+        foreach ($families as $student => $guardian) {
             if (($s = $id("{$student}@demo.test")) && ($g = $id("{$guardian}@demo.test"))) {
                 try {
                     $give->handle($s, $g);
@@ -52,11 +55,15 @@ final class DemoRecordingsSeeder extends Seeder
 
         $academy = $tenants->require()->id;
         $video = (string) file_get_contents(__DIR__.'/media/demo-lesson.mp4');
-        foreach (['yousef' => [$id('yousef.guardian@demo.test'), $owner], 'maryam' => [$id('maryam.guardian@demo.test')]] as $student => $watchers) {
+        $watching = ['yousef' => [$id('yousef.guardian@demo.test'), $owner], 'maryam' => [$id('maryam.guardian@demo.test')]];
+        foreach (array_diff_key($families, $watching) as $student => $guardian) {
+            $watching[$student] = [$id("{$guardian}@demo.test")];
+        }
+        foreach ($watching as $student => $watchers) {
             $lessons = DB::table('sessions as s')
                 ->join('session_participants as p', fn ($j) => $j->on('p.session_id', '=', 's.id')->on('p.academy_id', '=', 's.academy_id'))
                 ->where('p.user_id', $id("{$student}@demo.test"))->where('p.role', 'student')->where('s.status', 'completed')
-                ->orderByDesc('s.starts_at')->limit(4)->get(['s.id', 's.starts_at', 's.ends_at']);
+                ->orderByDesc('s.starts_at')->limit(in_array($student, ['yousef', 'maryam'], true) ? 4 : 2)->get(['s.id', 's.starts_at', 's.ends_at']);
             foreach ($lessons as $i => $lesson) {
                 $recording = $this->recording($academy, $lesson, $video, $i);
                 match (true) {

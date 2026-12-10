@@ -63,6 +63,35 @@ final class DemoTimeOffSeeder extends Seeder
             $request->handle($mona, $from->toDateString(), $from->addDay()->toDateString(), null, null, 'vacation', 'سفر مع العائلة', $mona);
         }
 
+        // Khaled (the sandbox's teacher) took a day off three weeks ago, and Sara has one ahead: each on a day
+        // they teach nothing, so nothing needs cover, and every group of the screen has someone in it.
+        $free = function (string $teacher, int $from, int $to) use ($request): ?string {
+            $tz = $request->timezone($teacher);
+            foreach (range($from, $to, $from <= $to ? 1 : -1) as $n) {
+                $day = CarbonImmutable::now($tz)->addDays($n)->startOfDay();
+                if (! Session::query()->where('teacher_id', $teacher)->whereBetween('starts_at', [$day->utc(), $day->endOfDay()->utc()])->exists()) {
+                    return $day->toDateString();
+                }
+            }
+
+            return null;
+        };
+        $khaled = $id('khaled@demo.test');
+        if ($khaled && ($day = $free($khaled, -18, -26)) !== null) {
+            CarbonImmutable::setTestNow(CarbonImmutable::parse($day)->subDays(6)->setTime(10, 0));
+            try {
+                $leave = $request->handle($khaled, $day, $day, null, null, 'sick', 'موعد طبي', $khaled);
+                CarbonImmutable::setTestNow(CarbonImmutable::parse($day)->subDays(5)->setTime(9, 30));
+                $decide->handle($leave, true, 'سلامتك يا أستاذ خالد.', $owner);
+            } finally {
+                CarbonImmutable::setTestNow();
+            }
+        }
+        $sara = $id('sara@demo.test');
+        if ($sara && ($day = $free($sara, 9, 20)) !== null) {
+            $decide->handle($request->handle($sara, $day, $day, null, null, 'personal', 'إجازة شخصية', $sara), true, null, $owner);
+        }
+
         // A mid-term break: the busiest day two to three weeks ahead on the academy's clock.
         $day = collect(range(14, 21))
             ->map(fn (int $n) => CarbonImmutable::now($holiday->timezone())->addDays($n)->toDateString())

@@ -2,13 +2,18 @@
 
 namespace Modules\Site\Database\Seeders;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\Catalog\Models\Subject;
 use Modules\SharedKernel\Tenancy\TenantContext;
+use Modules\Site\Actions\SubmitJoinRequest;
 use Modules\Site\Domain\Page\PageDoc;
 use Modules\Site\Domain\SiteContent;
+use Modules\Site\Models\JoinRequest;
 use Modules\Site\Models\SiteMedia;
 use Modules\Site\Models\SitePage;
 use Modules\Site\Models\SitePagePublish;
@@ -53,16 +58,62 @@ final class DemoSiteSeeder extends Seeder
                 'trial_booking' => 'family', 'response_hours' => 4, 'default_trial_subject_id' => $quran]);
         }
 
-        if (SitePage::query()->exists()) {
+        if (! SitePage::query()->exists()) {
+            $media = $this->media();
+            $doc = PageDoc::normalize($this->page($media));
+            $now = now();
+            $page = new SitePage;
+            $page->forceFill(['draft' => $doc, 'published' => $doc, 'draft_revision' => 1, 'published_revision' => 1, 'template' => 'online_courses',
+                'draft_saved_at' => $now, 'published_at' => $now])->save();
+            SitePagePublish::query()->create(['revision' => 1, 'page' => $doc, 'published_at' => $now]);
+        }
+
+        $this->requests($quran);
+    }
+
+    /**
+     * What came in through the page's forms, in each state: two teachers asking to join (one new, one
+     * called), a family's trial request, and an applicant turned down.
+     */
+    private function requests(?string $quran): void
+    {
+        if (JoinRequest::query()->exists()) {
             return;
         }
-        $media = $this->media();
-        $doc = PageDoc::normalize($this->page($media));
-        $now = now();
-        $page = new SitePage;
-        $page->forceFill(['draft' => $doc, 'published' => $doc, 'draft_revision' => 1, 'published_revision' => 1, 'template' => 'online_courses',
-            'draft_saved_at' => $now, 'published_at' => $now])->save();
-        SitePagePublish::query()->create(['revision' => 1, 'page' => $doc, 'published_at' => $now]);
+        $submit = app(SubmitJoinRequest::class);
+        $owner = DB::table('users')->where('email', 'owner@demo.test')->value('id');
+        // The office's answer as HandleJoinRequest leaves it (it answers for the signed-in lead; a seeder has none).
+        $answer = fn (JoinRequest $r, string $status, string $note, CarbonImmutable $when) => $r->forceFill(['status' => $status, 'note' => $note,
+            'handled_by' => $owner, 'handled_at' => $when, 'updated_at' => $when])->save();
+        $subjects = Subject::query()->pluck('id')->all();
+        $at = function (CarbonImmutable $when, callable $do) {
+            CarbonImmutable::setTestNow($when);
+            try {
+                return $do();
+            } catch (ValidationException) {
+                return null;
+            } finally {
+                CarbonImmutable::setTestNow();
+            }
+        };
+        $now = CarbonImmutable::now();
+        $at($now->subHours(3), fn () => $submit->record(['kind' => 'teach', 'name' => 'أسماء الشريف', 'phone' => '+201001230201', 'email' => 'asmaa@example.com',
+            'country' => 'EG', 'timezone' => 'Africa/Cairo', 'subject_ids' => array_slice($subjects, 0, 2), 'years_teaching' => 6,
+            'message' => 'معي إجازة في حفظ القرآن برواية حفص، ودرّست الأطفال أونلاين ست سنوات.'], 'ar'));
+        $called = $at($now->subDays(2)->setTime(11, 0), fn () => $submit->record(['kind' => 'teach', 'name' => 'Omar Haddad', 'phone' => '+447700900301',
+            'email' => 'omar.h@example.com', 'country' => 'GB', 'timezone' => 'Europe/London', 'subject_ids' => array_slice($subjects, -1), 'years_teaching' => 4,
+            'message' => 'I teach English and Arabic to adults; evenings UK time.'], 'en'));
+        if ($called !== null) {
+            $answer($called, 'contacted', 'اتصلنا به، ونرتّب مقابلة قصيرة يوم الأحد.', $now->subDays(2)->setTime(15, 30));
+        }
+        $at($now->subHours(6), fn () => $submit->record(['kind' => 'trial', 'name' => 'أم ليان', 'phone' => '+966551230401', 'country' => 'SA', 'timezone' => 'Asia/Riyadh',
+            'subject_id' => $quran, 'for_child' => true, 'child_name' => 'ليان', 'child_birth_year' => $now->year - 8, 'preferred_days' => [1, 3],
+            'preferred_from' => 17, 'preferred_to' => 20, 'message' => 'تحفظ جزء عمّ تقريبًا، ونريد معلّمة.', 'teacher_gender' => 'female'], 'ar'));
+        $declined = $at($now->subDays(6)->setTime(9, 0), fn () => $submit->record(['kind' => 'teach', 'name' => 'سامي ناصر', 'phone' => '+962791230501',
+            'country' => 'JO', 'timezone' => 'Asia/Amman', 'subject_ids' => array_slice($subjects, 0, 1), 'years_teaching' => 0], 'ar'));
+        if ($declined !== null) {
+            $answer($declined, 'declined', 'لا خبرة تدريس بعد. نرحّب به بعد سنة من التدريس.', $now->subDays(5)->setTime(12, 0));
+        }
     }
 
     /** @return array<string, string> the demo's files in its library: key => id */

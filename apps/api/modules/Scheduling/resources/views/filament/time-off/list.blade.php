@@ -2,7 +2,10 @@
 <x-filament-panels::page>
     @include('scheduling::filament.time-off.styles')
 
+    {{-- A group with nobody in it is left out; with nothing at all, the first says so. --}}
+    @php $nothing = collect($groups)->every(fn ($g) => count($g) === 0); @endphp
     @foreach (['pending', 'cover', 'ahead', 'past'] as $group)
+        @continue(count($groups[$group]) === 0 && ! ($nothing && $group === 'pending'))
         <section>
             <h2 class="to-h2 lms-heading">{{ __($l.'groups.'.$group) }} <small>{{ count($groups[$group]) }}</small></h2>
             <div class="to-list lms-stagger">

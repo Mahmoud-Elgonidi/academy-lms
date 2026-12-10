@@ -126,11 +126,10 @@
             </form>
         @endif
 
-        <section class="tu-card">
-            <h2>{{ __($s.'mine.title') }}</h2>
-            @if ($mine === [])
-                <div class="tu-empty">{{ __($s.'mine.empty') }}</div>
-            @else
+        {{-- What this person told the academy before: only when there is something (no empty box). --}}
+        @if ($mine !== [])
+            <section class="tu-card">
+                <h2>{{ __($s.'mine.title') }}</h2>
                 <ul class="tu-list lms-stagger">
                     @foreach ($mine as $c)
                         <li class="tu-item" wire:key="mine-{{ $c['id'] }}">
@@ -146,8 +145,8 @@
                         </li>
                     @endforeach
                 </ul>
-            @endif
-        </section>
+            </section>
+        @endif
     </div>
 </x-filament-panels::page>
 

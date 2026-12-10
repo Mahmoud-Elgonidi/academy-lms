@@ -131,11 +131,10 @@
         @endforeach
     </div>
 
-    <section>
-        <h2 class="md-h2">{{ __($l.'history') }}</h2>
-        @if ($m['history'] === [])
-            <div class="md-empty">{{ __($l.'none') }}</div>
-        @else
+    {{-- The person's requests so far: only when there are some (no empty box). --}}
+    @if ($m['history'] !== [])
+        <section>
+            <h2 class="md-h2">{{ __($l.'history') }}</h2>
             <ul class="md-list">
                 @foreach ($m['history'] as $r)
                     <li wire:key="h-{{ $r['id'] }}">
@@ -147,8 +146,8 @@
                     </li>
                 @endforeach
             </ul>
-        @endif
-    </section>
+        </section>
+    @endif
 
     <nav class="md-links" aria-label="{{ __('privacy::legal.nav.privacy') }}">
         @foreach ($m['links'] as $key => $href)

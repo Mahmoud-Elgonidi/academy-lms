@@ -119,6 +119,33 @@ final class DemoTicketsSeeder extends Seeder
                 'تقول مريم إن المعلّمة أغلقت الحصة قبل موعدها بنحو 10 دقائق دون أن تذكر السبب.', $maryam, $l->id));
         }
 
+        // The people the sandbox's roles sign in as each asked something too: Karim's mother (answered and
+        // resolved), Reem about her invoice (answered, her turn), and Maryam herself (answered).
+        $karim = $id('karim@demo.test');
+        $hala = $id('hala.guardian@demo.test');
+        $when = $now->subDays(3)->setTime(18, 30);
+        if ($karim && $hala) {
+            $t = $at($when, fn () => $open->handle($hala, 'family', 'other', 'هل يمكن تغيير موعد حصة كريم الأسبوعية؟',
+                'أصبح لكريم تدريب سباحة يوم الثلاثاء. هل يمكن نقل حصة الثلاثاء إلى الأربعاء في الموعد نفسه؟', $karim));
+            $at($when->addHours(1), fn () => $reply->handle($t->refresh(), $owner, 'بالتأكيد. نقلناها إلى الأربعاء في الموعد نفسه بدءًا من الأسبوع القادم، والمعلّم موافق.'));
+            $at($when->addHours(2), fn () => $resolve->handle($t->refresh(), $owner, 'تم نقل الموعد. يظهر في صفحة الحصص.'));
+        }
+        $reem = $id('reem@demo.test');
+        $when = $now->subHours(26);
+        if ($reem && $accountant) {
+            $t = $at($when, fn () => $open->handle($reem, 'family', 'billing', 'أريد فاتورة باسم الشركة',
+                'أدرس على حساب جهة عملي. هل يمكن أن تصدر الفاتورة القادمة باسم الشركة مع الرقم الضريبي؟', $reem));
+            $at($when->addHours(2), fn () => $assign->handle($t, $accountant, $accountant));
+            $at($when->addHours(2)->addMinutes(5), fn () => $reply->handle($t->refresh(), $accountant, 'نعم يمكن. أرسلي لنا اسم الشركة ورقمها الضريبي هنا، وسنضيفهما إلى الفاتورة القادمة.'));
+        }
+        $when = $now->subDays(4)->setTime(20, 0);
+        if ($maryam) {
+            $t = $at($when, fn () => $open->handle($maryam, 'family', 'technical', 'لا أستطيع رفع التسجيل الصوتي للواجب',
+                'عندما أختار ملف التسجيل من الهاتف يظهر خطأ. هل هناك صيغة معينة؟', $maryam));
+            $at($when->addMinutes(50), fn () => $reply->handle($t->refresh(), $owner, 'يقبل التطبيق ملفات m4a وmp3. جرّبي التسجيل من زر الميكروفون في صفحة الواجب مباشرة.'));
+            $at($when->addHours(2), fn () => $resolve->handle($t->refresh(), $owner, 'نجح الرفع بعد التسجيل من الصفحة.'));
+        }
+
         // What the five-minute follow-up would have done by now: Ziad's late first answer raised.
         app(FollowUpTickets::class)->handle();
     }

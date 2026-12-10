@@ -216,7 +216,7 @@ final class DemoLearningSeeder extends Seeder
                     continue;   // not given yet, or not due for a while: still to do
                 }
                 CarbonImmutable::setTestNow($h->due_at->subHours($hoursEarly));
-                $handIn->handle($h, $student, $text, $text === null ? $this->recording($key) : null);
+                $handIn->handle($h, $student, $text, $text === null ? self::recording($key) : null);
                 if ($score !== null && $h->due_at->addHours(5)->lessThan($realNow)) {
                     CarbonImmutable::setTestNow($h->due_at->addHours(5));
                     $mark->handle($h->refresh(), $h->teacher_id, $score, $comment);
@@ -253,7 +253,7 @@ final class DemoLearningSeeder extends Seeder
     }
 
     /** Two seconds of a quiet tone, so the player in the teacher area has something to play. */
-    private function recording(string $who): UploadedFile
+    public static function recording(string $who): UploadedFile
     {
         $rate = 8000;
         $samples = '';
