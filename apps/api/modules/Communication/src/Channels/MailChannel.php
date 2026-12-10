@@ -8,6 +8,7 @@ use Modules\Communication\Models\Notification;
 use Modules\Platform\Contracts\BrandingApi;
 use Modules\SharedKernel\Health\MailHealth;
 use Modules\SharedKernel\Health\TestAddresses;
+use Modules\SharedKernel\Tenancy\TenantContext;
 use Throwable;
 
 final class MailChannel implements Channel
@@ -21,6 +22,11 @@ final class MailChannel implements Channel
 
     public function send(Recipient $recipient, Notification $notification): Sent
     {
+        // A visitor's sandbox academy sends no mail (anyone may type any address there).
+        if (app(TenantContext::class)->inSandbox()) {
+            return new Sent((string) config('mail.default'), skipped: 'sandbox');
+        }
+
         try {
             $sent = Mail::to($recipient->email, $recipient->name)->send(new NotificationMail(
                 $notification->title, $notification->body, $recipient->name, $recipient->locale, $this->branding->current(),

@@ -37,4 +37,15 @@ return [
     'ai-unavailable' => 'The helper is not available right now.',
     'ai-unheard' => 'We could not make out the recording.',
     'ai-no-answer' => 'The helper could not answer this.',
+    'sandbox-expired' => 'This demo account has expired.',
+    'sandbox-preparing' => 'We are preparing a new demo account. Please try again in a minute.',
+    'sandbox-full' => 'All demo accounts are in use right now. Please try again shortly.',
+    'sandbox-unknown' => 'No such demo account.',
+    'sandbox-off' => 'Demo accounts are not available on this server.',
+    // The web pages of a sandbox whose time ran out (the API answers sandbox-expired).
+    'sandbox_page' => [
+        'title' => 'This demo account has expired',
+        'body' => 'A demo account and its data are deleted 24 hours after the last sign-in, and this one has run out. You can make a new one in a minute.',
+        'again' => 'Try it again',
+    ],
 ];

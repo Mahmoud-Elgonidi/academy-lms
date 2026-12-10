@@ -5,8 +5,11 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Modules\Identity\Contracts\IdentityApi;
+use Modules\Platform\Contracts\Sandboxes;
 use Modules\Platform\Contracts\TenantDirectory;
+use Modules\SharedKernel\Tenancy\Exceptions\SandboxExpired;
 use Modules\SharedKernel\Tenancy\Exceptions\TenantNotResolved;
 use Modules\SharedKernel\Tenancy\Exceptions\TenantSuspended;
 use Modules\SharedKernel\Tenancy\TenantContext;
@@ -26,6 +29,11 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  *     host, in any environment (a server without DNS for academy subdomains).
  *
  * A token for academy A sent to academy B's host or header is refused (403).
+ *
+ * A visitor's sandbox academy (the public sandbox) is closed once its time
+ * ran out (410 sandbox-expired: no page, no sign-in, no API), and each
+ * signed-in request in it starts its 24 hours again (Sandboxes::touch, at
+ * most once a minute): every panel, the portal and the apps come through here.
  */
 final class ResolveTenant
 {
@@ -58,10 +66,31 @@ final class ResolveTenant
         if (! $tenant->active) {
             throw new TenantSuspended;
         }
+        if ($tenant->sandboxClosed()) {
+            throw new SandboxExpired;
+        }
 
         $this->tenants->set($tenant);
 
-        return $next($request);
+        $response = $next($request);
+
+        if ($tenant->sandbox && $this->signedIn()) {
+            app(Sandboxes::class)->touch($tenant);
+        }
+
+        return $response;
+    }
+
+    /** Whether someone of the academy was signed in on this request (a panel session or an app's token). */
+    private function signedIn(): bool
+    {
+        foreach (['web', 'sanctum'] as $guard) {
+            if (Auth::guard($guard)->hasUser()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function terminate(): void

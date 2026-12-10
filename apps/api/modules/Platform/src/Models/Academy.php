@@ -2,11 +2,13 @@
 
 namespace Modules\Platform\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Platform\Database\Factories\AcademyFactory;
+use Modules\Platform\Domain\Sandbox\SandboxRules;
 use Modules\Platform\Enums\AcademyStatus;
 use Modules\SharedKernel\Tenancy\Audience;
 use Modules\SharedKernel\Tenancy\TenantRef;
@@ -27,6 +29,12 @@ use Modules\SharedKernel\Tenancy\TenantRef;
  * @property string $time_format h12 or h24 (SharedKernel\Time\TimeFormat)
  * @property Audience $audience families or adults (changed only through SetAcademyAudience)
  * @property array<string, mixed> $settings
+ * @property bool $is_sandbox a visitor's try-out academy (Sandbox\PlatformSandboxes)
+ * @property ?CarbonImmutable $sandbox_ready_at
+ * @property ?CarbonImmutable $sandbox_claimed_at
+ * @property ?CarbonImmutable $sandbox_last_access_at
+ * @property ?array<string, mixed> $sandbox_credentials
+ * @property ?array<string, mixed> $sandbox_contact
  */
 final class Academy extends Model
 {
@@ -39,6 +47,8 @@ final class Academy extends Model
 
     protected $guarded = [];
 
+    protected $hidden = ['sandbox_credentials', 'sandbox_contact', 'sandbox_access_hash'];
+
     protected $attributes = [
         'settings' => '{}',
     ];
@@ -49,6 +59,12 @@ final class Academy extends Model
             'status' => AcademyStatus::class,
             'settings' => 'array',
             'audience' => Audience::class,
+            'is_sandbox' => 'boolean',
+            'sandbox_ready_at' => 'immutable_datetime',
+            'sandbox_claimed_at' => 'immutable_datetime',
+            'sandbox_last_access_at' => 'immutable_datetime',
+            'sandbox_credentials' => 'encrypted:array',
+            'sandbox_contact' => 'encrypted:array',
         ];
     }
 
@@ -70,6 +86,10 @@ final class Academy extends Model
             active: $this->status === AcademyStatus::Active,
             timeFormat: (string) ($this->time_format ?? 'h12'),
             audience: $this->audience ?? Audience::DEFAULT,
+            sandbox: (bool) $this->is_sandbox,
+            sandboxExpiresAt: $this->is_sandbox && $this->sandbox_claimed_at !== null
+                ? SandboxRules::expiresAt($this->sandbox_last_access_at ?? $this->sandbox_claimed_at, (int) config('sandbox.ttl_hours', 24))
+                : null,
         );
     }
 

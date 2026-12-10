@@ -18,6 +18,7 @@ use Modules\Identity\Contracts\IdentityApi;
 use Modules\Identity\Contracts\OtpSender;
 use Modules\Identity\Contracts\PersonalChannel;
 use Modules\Identity\Contracts\Preferences\UserPreferences;
+use Modules\Identity\Contracts\SandboxAccounts;
 use Modules\Identity\Contracts\SignInGate;
 use Modules\Identity\IdentityService;
 use Modules\Identity\Models\OtpChallenge;
@@ -29,6 +30,7 @@ use Modules\Identity\Preferences\PreferenceStore;
 use Modules\Identity\Preferences\ZoneChipPreference;
 use Modules\Identity\Privacy\AccountData;
 use Modules\Identity\Queries\ActiveTeachers;
+use Modules\Identity\Sandbox\SandboxAccountsService;
 use Modules\Identity\Setup\TeamStep;
 use Modules\Identity\SignIn\LastSignIn;
 use Modules\Identity\SignIn\OpenSignInGate;
@@ -45,6 +47,8 @@ final class IdentityServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../../config/identity.php', 'identity');
         $this->app->singleton(IdentityApi::class, IdentityService::class);
+        // Scoped like the current academy it reads (TenantContext).
+        $this->app->scoped(SandboxAccounts::class, SandboxAccountsService::class);
         // Codes go to the log until Communication binds the real sender.
         $this->app->singletonIf(OtpSender::class, LogOtpSender::class);
         // Per request: a module above may bind its own (People: a child waits for a guardian's consent).

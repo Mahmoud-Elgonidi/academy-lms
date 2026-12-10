@@ -81,6 +81,7 @@
             "Modules\\Announcements\\": "modules/Announcements/src/",
             "Modules\\Announcements\\Database\\Seeders\\": "modules/Announcements/database/seeders/",
             "Modules\\Site\\": "modules/Site/src/",
+            "Modules\\Sandbox\\": "modules/Sandbox/src/",
             "Modules\\Site\\Database\\Seeders\\": "modules/Site/database/seeders/",
             "Modules\\Safeguarding\\Database\\Seeders\\": "modules/Safeguarding/database/seeders/",
             "Modules\\Learning\\Database\\Seeders\\": "modules/Learning/database/seeders/",

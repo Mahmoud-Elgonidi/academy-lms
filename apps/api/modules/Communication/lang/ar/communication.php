@@ -7,7 +7,7 @@ return [
     // Who a message spoke of, once their account was erased.
     'erased_person' => 'حساب محذوف',
     'statuses' => ['held' => 'بانتظار انتهاء أوقات الهدوء', 'queued' => 'في الطريق', 'sent' => 'أُرسلت', 'failed' => 'فشلت', 'skipped' => 'لم تُرسل'],
-    'reasons' => ['no_address' => 'لا يوجد عنوان لهذه القناة (بريد إلكتروني أو رقم أو جهاز)', 'inactive' => 'الحساب موقوف', 'test_address' => 'عنوان تجريبي (.test)، لا يُرسل إلى خادم البريد'],
+    'reasons' => ['no_address' => 'لا يوجد عنوان لهذه القناة (بريد إلكتروني أو رقم أو جهاز)', 'inactive' => 'الحساب موقوف', 'test_address' => 'عنوان تجريبي (.test)، لا يُرسل إلى خادم البريد', 'sandbox' => 'حساب تجريبي: لا يُرسل شيء خارج المنصة'],
     'devices' => '{1} جهاز واحد|{2} جهازان|[3,10] :n أجهزة|[11,*] :n جهازًا',
     'preferences' => [
         'categories' => [

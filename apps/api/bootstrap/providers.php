@@ -25,6 +25,7 @@ use Modules\People\Providers\PeopleServiceProvider;
 use Modules\Platform\Providers\PlatformServiceProvider;
 use Modules\Privacy\Providers\PrivacyServiceProvider;
 use Modules\Safeguarding\Providers\SafeguardingServiceProvider;
+use Modules\Sandbox\Providers\SandboxServiceProvider;
 use Modules\Scheduling\Providers\SchedulingServiceProvider;
 use Modules\SharedKernel\Providers\SharedKernelServiceProvider;
 use Modules\Site\Providers\SiteServiceProvider;
@@ -56,6 +57,7 @@ return [
     MessagingServiceProvider::class,
     GamesServiceProvider::class,
     AnnouncementsServiceProvider::class,
+    SandboxServiceProvider::class,
     AppServiceProvider::class,
     AcademyPanelProvider::class,
     TeacherPanelProvider::class,

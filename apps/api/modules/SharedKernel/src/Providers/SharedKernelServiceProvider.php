@@ -51,6 +51,7 @@ use Modules\SharedKernel\Tenancy\AcademyAudience;
 use Modules\SharedKernel\Tenancy\AudienceTranslator;
 use Modules\SharedKernel\Tenancy\Console\AnalyzeTablesCommand;
 use Modules\SharedKernel\Tenancy\PgTenantSession;
+use Modules\SharedKernel\Tenancy\SandboxOutbound;
 use Modules\SharedKernel\Tenancy\TenantAudience;
 use Modules\SharedKernel\Tenancy\TenantContext;
 use Modules\SharedKernel\Tenancy\TenantResolver;
@@ -187,6 +188,8 @@ final class SharedKernelServiceProvider extends ServiceProvider
         Event::listen(MessageSent::class, fn () => MailHealth::sent());
         // Mail to .test (the demo's addresses) never goes out through a real mail server.
         Event::listen(MessageSending::class, TestAddresses::class);
+        // A visitor's sandbox academy sends no mail at all.
+        Event::listen(MessageSending::class, SandboxOutbound::class);
     }
 
     private function registerBlueprintMacros(): void

@@ -92,7 +92,7 @@ final class PlatformAcademyAi implements AcademyAi
      */
     public static function configured(AiFeature|string|Capability $capability): bool
     {
-        if (self::demo()) {
+        if (self::demo() || self::sandbox()) {
             return true;
         }
         $known = $capability instanceof Capability ? $capability : app(Capabilities::class)->get($capability);
@@ -113,6 +113,12 @@ final class PlatformAcademyAi implements AcademyAi
     public static function demo(): bool
     {
         return config('platform.ai.driver') === 'demo' && ! app()->isProduction();
+    }
+
+    /** A visitor's sandbox academy is answered by the demo (canned answers), never by a paid model. */
+    public static function sandbox(): bool
+    {
+        return app(TenantContext::class)->inSandbox();
     }
 
     private function driver(): string

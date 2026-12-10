@@ -14,6 +14,7 @@ use Modules\Platform\Models\Recharging\PlatformPaymentMethod;
 use Modules\Platform\Payments\StripeClient;
 use Modules\Platform\Plans\PlatformAcademyPlan;
 use Modules\Platform\Plans\Requests\PlanRequests;
+use Modules\Platform\Sandbox\NotInSandbox;
 use Modules\SharedKernel\Plans\Feature;
 use Modules\SharedKernel\Plans\Meter;
 
@@ -40,6 +41,7 @@ final class SaveAutoRecharge
      */
     public function handle(Meter $meter, array $data, string $userId): AutoRecharge
     {
+        NotInSandbox::check();
         $tenant = $this->requests->authorizeAcademy();
         $academy = Academy::query()->findOrFail($tenant->id);
         $valid = Validator::make($data, [

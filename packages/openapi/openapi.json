@@ -24188,6 +24188,198 @@
                 }
             }
         },
+        "/v1/public/sandbox": {
+            "post": {
+                "operationId": "sandbox.store",
+                "description": "Hands out a copy of the demo academy for SANDBOX_TTL_HOURS from the last sign-in: its address, the\nsign-ins of each role with their own passwords, the panels and a signed link that signs the owner in.\nThe passwords are shown once; the access token in the answer asks later for one-click sign-ins (enter).",
+                "summary": "Make me a sandbox",
+                "tags": [
+                    "Sandbox"
+                ],
+                "parameters": [
+                    {
+                        "name": "Accept-Language",
+                        "in": "header",
+                        "description": "ar or en: the language of labels and errors.",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "ar"
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "maxLength": 120
+                                    },
+                                    "email": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "format": "email",
+                                        "maxLength": 190
+                                    },
+                                    "lang": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "enum": [
+                                            "ar",
+                                            "en",
+                                            null
+                                        ]
+                                    },
+                                    "website": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "Hidden on the page: a person leaves it empty.",
+                                        "maxLength": 200
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/ThrottleRequestsException"
+                    }
+                },
+                "security": []
+            }
+        },
+        "/v1/public/sandbox/enter": {
+            "post": {
+                "operationId": "sandbox.enter",
+                "description": "With the access token handed out with the sandbox: a link, good for a few minutes, that signs the\nbrowser out of whoever it was and in as this role of the sandbox, opening the role's own panel.",
+                "summary": "Sign in as a role",
+                "tags": [
+                    "Sandbox"
+                ],
+                "parameters": [
+                    {
+                        "name": "Accept-Language",
+                        "in": "header",
+                        "description": "ar or en: the language of labels and errors.",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "ar"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "token": {
+                                        "type": "string",
+                                        "minLength": 32,
+                                        "maxLength": 128
+                                    },
+                                    "role": {
+                                        "type": "string",
+                                        "enum": [
+                                            "owner",
+                                            "scheduler",
+                                            "accountant",
+                                            "sales",
+                                            "teacher",
+                                            "guardian",
+                                            "student_kids",
+                                            "student_middle",
+                                            "student_teen",
+                                            "student_adult"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "token",
+                                    "role"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "url": {
+                                            "type": "string"
+                                        },
+                                        "role": {
+                                            "type": "string"
+                                        },
+                                        "panel": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "family"
+                                                    ]
+                                                }
+                                            ]
+                                        },
+                                        "expires_at": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "url",
+                                        "role",
+                                        "panel",
+                                        "expires_at"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/ThrottleRequestsException"
+                    }
+                },
+                "security": []
+            }
+        },
         "/v1/teacher/shifts": {
             "get": {
                 "operationId": "teacher.shifts.show",

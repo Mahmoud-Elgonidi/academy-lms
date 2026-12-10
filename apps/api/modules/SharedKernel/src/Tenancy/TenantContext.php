@@ -44,6 +44,12 @@ final class TenantContext
         return $this->tenant;
     }
 
+    /** Whether the current academy is a visitor's sandbox (TenantRef::$sandbox): nothing real leaves it. */
+    public function inSandbox(): bool
+    {
+        return $this->tenant?->sandbox === true;
+    }
+
     public function id(): ?string
     {
         return $this->tenant?->id;

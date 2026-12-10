@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\SharedKernel\Ai\AiFailed;
 use Modules\SharedKernel\Plans\FeatureNotInPlan;
 use Modules\SharedKernel\Plans\PlanLimitReached;
+use Modules\SharedKernel\Tenancy\Exceptions\SandboxExpired;
 use Modules\SharedKernel\Tenancy\Exceptions\TenantNotResolved;
 use Modules\SharedKernel\Tenancy\Exceptions\TenantSuspended;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -38,6 +39,7 @@ final class ProblemDetails
             $e instanceof AuthenticationException => [401, 'unauthenticated', []],
             $e instanceof AuthorizationException => [403, 'forbidden', []],
             $e instanceof TenantSuspended => [403, 'academy-suspended', []],
+            $e instanceof SandboxExpired => [410, 'sandbox-expired', ['landing_url' => (string) config('sandbox.landing_url')]],
             $e instanceof TenantNotResolved => [404, 'academy-not-found', []],
             $e instanceof ModelNotFoundException => [404, 'not-found', []],
             $e instanceof HttpExceptionInterface => [$e->getStatusCode(), self::typeForStatus($e->getStatusCode()), []],

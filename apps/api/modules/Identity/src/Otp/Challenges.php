@@ -12,6 +12,7 @@ use Modules\Identity\Contracts\DTOs\OtpMessage;
 use Modules\Identity\Contracts\OtpSender;
 use Modules\Identity\Enums\OtpPurpose;
 use Modules\Identity\Models\OtpChallenge;
+use Modules\SharedKernel\Tenancy\TenantContext;
 use Throwable;
 
 use function Illuminate\Support\defer;
@@ -79,7 +80,8 @@ final class Challenges
             ]);
         });
 
-        if ($compose !== null) {
+        // A visitor's sandbox academy sends no code anywhere (anyone may type any number or address there).
+        if ($compose !== null && ! app(TenantContext::class)->inSandbox()) {
             $message = $compose($code);
             defer(function () use ($message): void {
                 try {

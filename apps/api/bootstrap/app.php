@@ -16,6 +16,7 @@ use Modules\SharedKernel\Http\SecurityHeaders;
 use Modules\SharedKernel\Http\SetLocale;
 use Modules\SharedKernel\Http\ThrottlePerRoute;
 use Modules\SharedKernel\Plans\RequirePlanFeature;
+use Modules\SharedKernel\Tenancy\Exceptions\SandboxExpired;
 use Modules\SharedKernel\Tenancy\Exceptions\TenantNotResolved;
 use Modules\SharedKernel\Tenancy\Exceptions\TenantSuspended;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -52,6 +53,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // A request that names no academy is answered 404; it is the caller's, not an error of the app to log or count.
         $exceptions->dontReportWhen(fn (Throwable $e) => $e instanceof TenantNotResolved && $e->byRequest);
+        $exceptions->dontReport(SandboxExpired::class);
 
         // Every reported error also goes to the platform's health page (redacted, counted by kind).
         $exceptions->report(function (Throwable $e): void {
@@ -66,6 +68,15 @@ return Application::configure(basePath: dirname(__DIR__))
             app()->setLocale($request->getPreferredLanguage(SetLocale::SUPPORTED) ?? 'ar');
 
             return response()->view('shared::suspended', [], 503);
+        });
+        // A visitor's sandbox whose time ran out: one page with the way to a new one (the API answers 410 sandbox-expired).
+        $exceptions->render(function (SandboxExpired $e, Request $request) {
+            if ($request->is('api/*')) {
+                return null;
+            }
+            app()->setLocale($request->getPreferredLanguage(SetLocale::SUPPORTED) ?? 'ar');
+
+            return response()->view('shared::sandbox.expired', [], 410);
         });
         $exceptions->render(fn (Throwable $e, Request $request) => ProblemDetails::render($e, $request));
 

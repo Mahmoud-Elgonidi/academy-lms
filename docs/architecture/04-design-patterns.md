@@ -44,6 +44,7 @@
 | M15ب | **Messaging** | المحادثة بين المدرس والطالب وأولياء أمره، وإخفاء وسائل التواصل، والمراقبة ✅ | `MessageSent` |
 | M15ج | **Games** | الألعاب على رحلة الطالب (الرحلة نفسها عند Learning): جولات الطالب على تدريبات منهجه، والكائنات، وحدود اللعب (العالم نفسه واستوديو التصميم عند Platform) ✅ | — |
 | M15د | **Announcements** | إعلانات الأكاديمية للأسر أو المدرسين: مين هيوصله الإعلان (الأسر، أولياء الأمور، الطلاب بمرحلتهم، أسر مادة، المدرسين)، والحد اليومي ✅ | — |
+| M15و | **Sandbox** | «جرّب بنفسك»: نسخة من الأكاديمية التجريبية لكل زائر، pool جاهز، دخول بضغطة بأي دور، وتتمسح بعد ٢٤ ساعة من آخر دخول (02، القسم 30) | — |
 | M15هـ | **Site** | صفحة كل أكاديمية العامة: كلامها، والمواد والمدرّسين والأسعار، وطلبات الحصة التجريبية والتدريس (كروت المدرّسين عند People، ودول المناطق عند Billing) ✅ | `JoinRequested` |
 | M16ج | **Safeguarding** | بلاغات حماية الأطفال ومتابعتها (مسؤولين الحماية بس) ✅ | `ConcernReported`، `ConcernEscalated`، `ConcernClosed` |
 | M16ب | **Privacy** | نسخة من بيانات الشخص، وتصحيح البيانات (على طول، أو بطلب للأكاديمية)، ومسح الحساب بموافقة الأكاديمية، والصفحات العامة (الخصوصية، والشروط، ومسح الحساب) ✅ | `DataExportReady`، `ErasureRequested`، `ErasureApproved`، `ErasureRefused`، `AccountErased`، `CorrectionRequested`، `CorrectionAnswered` |
@@ -64,6 +65,7 @@ flowchart TD
     Safeguarding --> People & Scheduling & Communication & Identity & Classroom
     Messaging --> People & Scheduling & Enrollment & Communication & Identity & Platform
     Announcements --> People & Catalog & Enrollment & Communication
+    Sandbox --> Platform & Identity
     Games --> Learning & Curriculum & People & Identity
     Learning --> Scheduling & Enrollment & Curriculum & People & Communication
     Billing --> People & Catalog & Enrollment & Credits & Communication

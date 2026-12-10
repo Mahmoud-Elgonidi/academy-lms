@@ -8,10 +8,14 @@ use Modules\Billing\Payments\Gateways\MoyasarGateway;
 use Modules\Billing\Payments\Gateways\PaymobGateway;
 use Modules\Billing\Payments\Gateways\StripeGateway;
 use Modules\Billing\Payments\Gateways\TapGateway;
+use Modules\SharedKernel\Tenancy\TenantContext;
 
 /**
  * The gateways an academy can connect, what each needs and takes, and the
  * adapter for one of the academy's accounts (its keys decrypted only here).
+ * A visitor's sandbox academy only ever pays through the demo gateway: no
+ * account it adds reaches Stripe, Moyasar, Tap or Paymob, and it cannot
+ * connect a Stripe account to the platform.
  */
 final class GatewayManager
 {
@@ -38,22 +42,29 @@ final class GatewayManager
     /** @return list<string> the gateways an academy may add with keys here (a connected Stripe account comes by connecting) */
     public function gateways(): array
     {
+        if ($this->sandbox()) {
+            return ['demo'];
+        }
+
         return array_values(array_filter(array_keys(self::GATEWAYS), fn (string $g) => ($g !== 'demo' || $this->demoAllowed()) && empty(self::GATEWAYS[$g]['connect'])));
     }
 
     /** Whether this server can connect academies' Stripe accounts (the platform's Connect keys are set). */
     public function connectAvailable(): bool
     {
-        return filled(config('billing.payments.stripe.platform_secret')) && filled(config('billing.payments.stripe.connect_client_id'));
+        return ! $this->sandbox() && filled(config('billing.payments.stripe.platform_secret')) && filled(config('billing.payments.stripe.connect_client_id'));
     }
 
     public function demoAllowed(): bool
     {
-        return (bool) config('billing.payments.demo_gateway');
+        return $this->sandbox() || (bool) config('billing.payments.demo_gateway');
     }
 
     public function for(GatewayAccount $account): PaymentGateway
     {
+        if ($this->sandbox()) {
+            return app(DemoGateway::class);
+        }
         $credentials = (array) $account->credentials;
 
         return match ($account->gateway) {
@@ -100,5 +111,10 @@ final class GatewayManager
     public static function methods(string $gateway): array
     {
         return self::GATEWAYS[$gateway]['methods'] ?? [];
+    }
+
+    private function sandbox(): bool
+    {
+        return app(TenantContext::class)->inSandbox();
     }
 }

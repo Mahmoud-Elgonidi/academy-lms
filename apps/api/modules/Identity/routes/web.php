@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Identity\Http\Controllers\ImpersonationController;
+use Modules\Identity\Http\Controllers\SandboxSignInController;
 use Modules\Identity\Http\Controllers\SocialSignInController;
 use Modules\Identity\Http\Controllers\WelcomeController;
 use Modules\Identity\Http\Middleware\WatchImpersonation;
@@ -28,3 +29,7 @@ Route::middleware(['web', 'tenant', 'locale', WatchImpersonation::class])->prefi
 });
 Route::match(['get', 'post'], 'auth/social/{provider}/callback', [SocialSignInController::class, 'callback'])
     ->whereIn('provider', ['google', 'apple'])->middleware('throttle:30,1')->name('identity.social.callback');
+
+// "Enter now" from the landing page: a visitor's sandbox academy signs its owner in by the signed link it was handed out with.
+Route::middleware(['web', 'tenant', 'locale', 'signed:relative', 'throttle:20,1'])
+    ->get('sandbox/enter/{user}', SandboxSignInController::class)->whereUuid('user')->name('identity.sandbox.enter');

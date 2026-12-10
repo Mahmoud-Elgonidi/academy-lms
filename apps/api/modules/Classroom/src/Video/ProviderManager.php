@@ -4,6 +4,7 @@ namespace Modules\Classroom\Video;
 
 use InvalidArgumentException;
 use Modules\Classroom\Video\LiveKit\LiveKitProvider;
+use Modules\SharedKernel\Tenancy\TenantContext;
 
 /**
  * Picks the academy's provider (docs/architecture/04, "Adapter + Manager").
@@ -46,6 +47,11 @@ final class ProviderManager
     /** @return list<string> the providers an academy may choose on this server */
     public function available(): array
     {
+        // A visitor's sandbox academy costs no video minutes: its lessons go by the teacher's outside link.
+        if (app(TenantContext::class)->inSandbox()) {
+            return ['external'];
+        }
+
         return $this->liveKitReady() ? ['livekit', 'external'] : ['external'];
     }
 
