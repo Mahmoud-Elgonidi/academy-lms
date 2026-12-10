@@ -42,7 +42,7 @@ def s(key, ar, en, **ph):
     S.append((key, ar, en, ph))
 
 # Common
-s('appName', 'الأكاديمية', 'Academy')
+s('appName', 'سَنَد', 'Sanad')
 s('retry', 'حاول مرة أخرى', 'Try again')
 s('offline', 'لا يوجد اتصال بالإنترنت. تحقّق من الاتصال وحاول مرة أخرى.', "You're offline. Check your connection and try again.")
 s('problem', 'حدثت مشكلة. حاول مرة أخرى.', 'Something went wrong. Try again.')

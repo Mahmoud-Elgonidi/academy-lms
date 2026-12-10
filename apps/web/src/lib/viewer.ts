@@ -25,7 +25,7 @@ export type Branding = {
 
 /** The product's own look, until (or unless) the academy's arrives. */
 export const FALLBACK_BRANDING: Branding = {
-  name: { ar: 'الأكاديمية', en: 'Academy' },
+  name: { ar: 'سَنَد', en: 'Sanad' },
   tokens: {
     primary: '#0D735E', attention: '#B7791F', danger: '#B42318', info: '#1D5FB8', neutral: 'stone',
     heading_font: 'IBM Plex Sans Arabic', body_font: 'IBM Plex Sans Arabic', radius: 'soft',

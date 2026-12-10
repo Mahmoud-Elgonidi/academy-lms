@@ -82,7 +82,7 @@ settings() {
 IMAGE=$IMAGE
 HTTP_PORT=$port
 
-APP_NAME="Academy LMS"
+APP_NAME="Sanad"
 APP_ENV=production
 APP_DEBUG=false
 APP_KEY=base64:$(head -c 32 /dev/urandom | base64 | tr -d '\n')
@@ -162,7 +162,7 @@ MAIL_PORT=587
 MAIL_USERNAME=
 MAIL_PASSWORD=
 MAIL_FROM_ADDRESS=no-reply@$DOMAIN
-MAIL_FROM_NAME="Academy LMS"
+MAIL_FROM_NAME="Sanad"
 # Seconds before a mail server that stops answering lets go of the worker.
 MAIL_TIMEOUT=15
 

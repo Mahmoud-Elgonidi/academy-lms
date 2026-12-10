@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Academy</string>
+	<string>Sanad</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>ar</string>

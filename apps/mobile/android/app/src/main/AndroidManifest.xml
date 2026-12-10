@@ -17,7 +17,7 @@
     <!-- Release builds speak https only (debug builds allow the local API over http: src/debug). -->
     <application
         android:usesCleartextTraffic="false"
-        android:label="Academy"
+        android:label="Sanad"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">

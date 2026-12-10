@@ -2,7 +2,7 @@
     "$schema": "https://getcomposer.org/schema.json",
     "name": "academy-lms/api",
     "type": "project",
-    "description": "Academy LMS API: multi-tenant SaaS for online tutoring academies.",
+    "description": "Sanad API: multi-tenant SaaS for online tutoring academies.",
     "keywords": [
         "lms",
         "laravel",

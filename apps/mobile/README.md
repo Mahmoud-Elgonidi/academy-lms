@@ -1,4 +1,4 @@
-# Academy LMS app
+# Sanad app
 
 One Flutter app for every academy and every person in it: guardians, students (in their stage's look: kids, middle, teen) and teachers. The design is on the canvas linked from [`docs/architecture/03`](../../docs/architecture/03-technical-architecture.md#8-التطبيقات); the API it talks to is [`packages/openapi/openapi.json`](../../packages/openapi/openapi.json).
 
