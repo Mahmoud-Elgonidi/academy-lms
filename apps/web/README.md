@@ -1,4 +1,4 @@
-# Academy LMS portal
+# Sanad portal
 
 The academies' web portal (Next.js 16, App Router), in two parts:
 

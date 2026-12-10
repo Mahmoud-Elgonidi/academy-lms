@@ -1,11 +1,11 @@
 {
-    "name": "Academy",
-    "short_name": "Academy",
+    "name": "Sanad",
+    "short_name": "Sanad",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0D735E",
     "theme_color": "#0D735E",
-    "description": "Academy LMS app for students, guardians and teachers",
+    "description": "Sanad: the LMS app for students, guardians and teachers",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -27,7 +27,7 @@ void main() {
   testWidgets('while the app opens: the launch screen carried on, then the slides the first time', (tester) async {
     final app = await _firstOpening(tester, start: false);
     expect(find.byType(SplashPage), findsOneWidget);
-    expect(find.bySemanticsLabel('الأكاديمية'), findsOneWidget);
+    expect(find.bySemanticsLabel('سَنَد'), findsOneWidget);
 
     await app.session.start();
     await frames(tester);

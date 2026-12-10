@@ -95,7 +95,7 @@ abstract class AppLocalizations {
   /// No description provided for @appName.
   ///
   /// In ar, this message translates to:
-  /// **'الأكاديمية'**
+  /// **'سَنَد'**
   String get appName;
 
   /// No description provided for @retry.

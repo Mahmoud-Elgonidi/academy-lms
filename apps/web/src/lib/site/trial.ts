@@ -217,7 +217,7 @@ export function icsFor(event: CalendarEvent, stamp: string): string {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Academy LMS//Trial lesson//EN',
+    'PRODID:-//Progma Tech//Sanad Trial lesson//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',

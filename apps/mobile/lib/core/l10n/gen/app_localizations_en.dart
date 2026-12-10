@@ -10,7 +10,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appName => 'Academy';
+  String get appName => 'Sanad';
 
   @override
   String get retry => 'Try again';
