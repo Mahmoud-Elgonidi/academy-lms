@@ -19,7 +19,7 @@ final class SandboxCors
 
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $request->is(self::PATH, self::PATH.'/enter')) {
+        if (! $request->is(self::PATH, self::PATH.'/enter', self::PATH.'/show')) {
             return $next($request);
         }
         $origin = (string) $request->headers->get('Origin', '');

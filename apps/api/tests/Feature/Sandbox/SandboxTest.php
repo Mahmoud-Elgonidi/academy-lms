@@ -1,14 +1,18 @@
 <?php
 
-use Carbon\CarbonImmutable;
 use Database\Seeders\DemoAcademySeeder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Support\Testing\Fakes\MailFake;
 use Modules\Billing\Models\GatewayAccount;
 use Modules\Billing\Payments\GatewayManager;
 use Modules\Billing\Payments\Gateways\DemoGateway;
@@ -23,8 +27,12 @@ use Modules\Identity\Models\User;
 use Modules\Platform\Ai\PlatformAcademyAi;
 use Modules\Platform\Contracts\Sandboxes;
 use Modules\Platform\Models\Academy;
+use Modules\Platform\Models\Sandbox\SandboxEmailClaim;
 use Modules\Sandbox\Actions\PrepareSandbox;
+use Modules\Sandbox\Jobs\DeliverSandbox;
 use Modules\Sandbox\Jobs\RefillSandboxPool;
+use Modules\Sandbox\Mail\SandboxReadyMail;
+use Modules\Sandbox\Support\SandboxEmail;
 use Modules\Sandbox\Support\SandboxRoles;
 use Modules\SharedKernel\Audit\AuditTrail;
 use Modules\SharedKernel\Tenancy\SandboxOutbound;
@@ -55,9 +63,11 @@ beforeEach(function () {
         'sandbox.enabled' => true, 'sandbox.plan' => null, 'sandbox.pool_size' => 2, 'sandbox.max_live' => 50,
         'sandbox.per_ip_per_hour' => 3, 'sandbox.ttl_hours' => 24, 'sandbox.landing_url' => 'https://landing.test',
         'sandbox.allowed_origins' => ['https://landing.test'], 'sandbox.portal' => true, 'app.url' => 'http://lms.test',
+        'sandbox.check_mail_domain' => false, 'sandbox.turnstile.secret' => '',
     ]);
     app()->bind(DemoAcademySeeder::class, TinyDemoSeeder::class);
     Queue::fake();
+    Mail::fake();
     RateLimiter::clear('sandbox:'.sha1('127.0.0.1'));
 });
 
@@ -70,7 +80,48 @@ function sandbox(): Academy
 
 function askForSandbox(array $body = [], string $ip = '127.0.0.1')
 {
-    return test()->withServerVariables(['REMOTE_ADDR' => $ip])->postJson('/api/v1/public/sandbox', $body + ['lang' => 'en']);
+    return test()->withServerVariables(['REMOTE_ADDR' => $ip])->postJson('/api/v1/public/sandbox', $body + [
+        'name' => 'Visitor', 'email' => 'visitor-'.Str::random(8).'@example.com', 'lang' => 'en',
+    ]);
+}
+
+/** Runs the queued DeliverSandbox jobs not run yet (the queue is faked). */
+function deliverQueued(): void
+{
+    static $done = [];
+    foreach (Queue::pushed(DeliverSandbox::class) as $job) {
+        if (! in_array($job->requestId, $done, true)) {
+            $done[] = $job->requestId;
+            app()->call([$job, 'handle']);
+        }
+    }
+}
+
+/** The email the last delivered request sent (Mail is faked). */
+function lastSandboxMail(): SandboxReadyMail
+{
+    $all = Mail::sent(SandboxReadyMail::class);
+    expect($all)->not->toBeEmpty();
+
+    return $all->last();
+}
+
+/** The access token in an email's link (its fragment). */
+function tokenOf(SandboxReadyMail $mail): string
+{
+    preg_match('/[#&]t=([^&]+)/', $mail->openUrl, $m);
+
+    return rawurldecode($m[1] ?? '');
+}
+
+/** Asks for a sandbox, sends its email, and gives what the visitor got: the email and its token. */
+function handOut(array $body = [], string $ip = '127.0.0.1'): array
+{
+    askForSandbox($body, $ip)->assertAccepted();
+    deliverQueued();
+    $mail = lastSandboxMail();
+
+    return ['mail' => $mail, 'token' => tokenOf($mail)];
 }
 
 it('prepares a sandbox from the demo: its own .test addresses, a fresh password per role, nobody else\'s password known', function () {
@@ -97,40 +148,196 @@ it('prepares a sandbox from the demo: its own .test addresses, a fresh password 
     });
 });
 
-it('hands a ready sandbox out once, with every role\'s sign-in and a link that signs the owner in', function () {
+it('answers at once with where the email went and no secret, then sends every role\'s sign-in by email only', function () {
     $academy = sandbox();
 
-    $answer = askForSandbox(['name' => 'Sara', 'email' => 'sara@example.com'])
-        ->assertCreated()
+    $answer = askForSandbox(['name' => 'Sara', 'email' => 'Sara.Ali@Example.com'])
+        ->assertAccepted()
         ->assertHeader('Cache-Control', 'no-store, private')
-        ->assertJsonPath('academy.slug', $academy->slug)
-        ->assertJsonPath('academy.url', "http://{$academy->slug}.lms.test")
-        ->assertJsonPath('ttl_hours', 24)
-        ->assertJsonPath('panels.teach', "http://{$academy->slug}.lms.test/teach")
-        ->assertJsonPath('panels.portal', "http://{$academy->slug}.lms.test/en")
-        ->assertJsonPath('accounts.0.role', 'owner')
-        ->assertJsonPath('accounts.0.sign_in_url', "http://{$academy->slug}.lms.test/admin/login")
-        ->json();
+        ->assertExactJson(['status' => 'sent', 'email' => 'S***i@Example.com', 'expected_minutes' => 2]);
+    // Nothing in the answer opens anything.
+    expect($answer->getContent())->not->toContain('password')->not->toContain('token')->not->toContain('http')
+        ->and($academy->refresh()->sandbox_claimed_at)->toBeNull();
+    Mail::assertNothingSent();
+
+    // The queue carries only the request's id; the address waits encrypted on the platform.
+    $job = Queue::pushed(DeliverSandbox::class)->first();
+    expect($job->queue)->toBe('sandbox')
+        ->and(serialize($job))->not->toContain('Sara');
+    $claim = SandboxEmailClaim::query()->firstOrFail();
+    expect($claim->status)->toBe('pending')
+        ->and($claim->email_hash)->toBe(SandboxEmail::hash('sara.ali@example.com'))
+        ->and(DB::connection('pgsql_platform')->table('sandbox_email_claims')->value('contact'))->not->toContain('Sara');
+
+    deliverQueued();
+    Queue::assertPushed(RefillSandboxPool::class);
+    $mail = lastSandboxMail();
+    Mail::assertSent(SandboxReadyMail::class, fn (SandboxReadyMail $m) => $m->hasTo('Sara.Ali@Example.com'));
+    $token = tokenOf($mail);
 
     $academy->refresh();
     expect($academy->sandbox_claimed_at)->not->toBeNull()
         ->and(json_encode($academy->sandbox_credentials))->not->toContain('password')
-        ->and($academy->sandbox_credentials['accounts']['owner']['email'])->toBe("owner@{$academy->slug}.sandbox.test")
-        ->and($answer['access_token'])->toHaveLength(48)
-        ->and($academy->sandbox_access_hash)->toBe(hash('sha256', $answer['access_token']))
-        ->and($academy->sandbox_contact)->toBe(['name' => 'Sara', 'email' => 'sara@example.com', 'lang' => 'en'])
-        ->and(CarbonImmutable::parse($answer['expires_at'])->diffInHours(now()->addDay()))->toBeLessThan(1);
-    Queue::assertPushed(RefillSandboxPool::class);
+        ->and($token)->toHaveLength(48)
+        ->and($academy->sandbox_access_hash)->toBe(hash('sha256', $token))
+        ->and($academy->sandbox_contact)->toBe(['name' => 'Sara', 'email' => 'Sara.Ali@Example.com', 'lang' => 'en'])
+        ->and($claim->refresh()->status)->toBe('sent')
+        ->and($claim->contact)->toBeNull()
+        ->and($claim->sandbox_academy_id)->toBe($academy->id)
+        ->and($mail->expiresAt->equalTo($academy->sandbox_claimed_at->addHours(24)))->toBeTrue()
+        ->and($mail->academy)->toBe($academy->name_en)
+        ->and($mail->openUrl)->toBe('https://landing.test/?lang=en#try&t='.$token)
+        ->and($mail->demoUrl)->toBe('https://landing.test/?lang=en#demo');
 
-    // Nothing left: the next visitor waits while the pool fills.
-    askForSandbox()->assertStatus(503)->assertJsonPath('type', 'sandbox-preparing')->assertJsonPath('retry_after', 30);
+    // One card per role: who, sign-in, password, a one-click link carrying the token in the fragment.
+    expect(collect($mail->roles)->pluck('role')->all())->toBe(['owner', 'scheduler', 'teacher', 'guardian', 'student_kids']);
+    $owner = $mail->roles[0];
+    expect($owner['email'])->toBe("owner@{$academy->slug}.sandbox.test")
+        ->and($owner['enter_url'])->toBe("https://landing.test/?lang=en#try&t={$token}&role=owner")
+        ->and($owner['sign_in_url'])->toBe("http://{$academy->slug}.lms.test/admin/login");
+    $user = app(TenantContext::class)->run($academy->toTenantRef(), fn () => User::query()->where('email', $owner['email'])->firstOrFail());
+    expect(Hash::check($owner['password'], $user->password))->toBeTrue();
 
-    // The one-click link signs the owner in on the academy's host and opens the back office.
-    $this->get($answer['enter_url'])->assertRedirect("http://{$academy->slug}.lms.test/admin");
-    expect(auth('web')->user()?->email)->toBe("owner@{$academy->slug}.sandbox.test");
+    // The rendered email: the person's name, every role, the passwords, the links, and the end.
+    $html = $mail->render();
+    expect($html)->toContain('Hello Sara,')->toContain('dir="ltr"')->toContain($owner['password'])
+        ->toContain(e($owner['enter_url']))->toContain('Scheduler')->toContain('Riyadh time')->toContain('sanad@progma.tech')
+        ->not->toContain('founder')->not->toContain('CEO');
+    $ar = new SandboxReadyMail('ar', 'سارة', $academy->name_ar, 'http://x', 'x', $mail->expiresAt, $mail->openUrl, $mail->demoUrl, $mail->roles);
+    expect($ar->render())->toContain('dir="rtl"')->toContain('أهلًا سارة،')->toContain('منسّق الجدول')
+        ->and($ar->envelope()->subject)->toBe('أكاديميتك التجريبية في سَنَد جاهزة')
+        ->and($mail->envelope()->subject)->toBe('Your Sanad demo academy is ready');
 
-    // A link with its signature changed opens nothing.
-    $this->get(preg_replace('/signature=\w+/', 'signature='.str_repeat('0', 64), $answer['enter_url']))->assertForbidden();
+    // The landing page's box from the token: the academy, its end, the people; no password.
+    $this->postJson('/api/v1/public/sandbox/show', ['token' => $token])->assertOk()
+        ->assertJsonPath('academy.slug', $academy->slug)
+        ->assertJsonPath('accounts.0.role', 'owner')
+        ->assertJsonPath('accounts.0.email', $owner['email'])
+        ->assertJsonPath('expires_at', $mail->expiresAt->toIso8601String())
+        ->assertJsonMissingPath('accounts.0.password');
+    $this->postJson('/api/v1/public/sandbox/show', ['token' => str_repeat('x', 48)])->assertNotFound();
+
+    // Run again (a retry after the email left): nothing more is sent.
+    app()->call([Queue::pushed(DeliverSandbox::class)->first(), 'handle']);
+    Mail::assertSentCount(1);
+});
+
+it('gives each email address one sandbox, ever: +tags and Gmail dots are the same inbox, even after its sandbox is gone', function () {
+    sandbox();
+    sandbox();
+    handOut(['email' => 'Sara.Ali+demo@gmail.com']);
+    askForSandbox(['email' => 'saraali@googlemail.com'], '10.0.0.5')->assertStatus(409)->assertJsonPath('type', 'sandbox-email-used');
+    askForSandbox(['email' => ' SARAALI+x@GMAIL.COM '], '10.0.0.6')->assertStatus(409);
+    // Another domain's dots are another address.
+    askForSandbox(['email' => 'sara.ali@example.com'], '10.0.0.7')->assertAccepted();
+    expect(SandboxEmail::normalize('a.b+c@example.com'))->toBe('a.b@example.com')
+        ->and(SandboxEmail::normalize('A.B+c@GoogleMail.com'))->toBe('ab@gmail.com');
+
+    // The sandbox ends and is removed: the address stays used.
+    Academy::query()->where('is_sandbox', true)->whereNotNull('sandbox_claimed_at')->update(['sandbox_claimed_at' => now()->subHours(25)]);
+    $this->artisan('platform:sandbox-sweep')->assertSuccessful();
+    expect(Academy::query()->whereNotNull('sandbox_claimed_at')->count())->toBe(0);
+    askForSandbox(['email' => 'sara.ali@gmail.com'], '10.0.0.8')->assertStatus(409);
+    expect(SandboxEmailClaim::query()->count())->toBe(2);
+});
+
+it('lets only one of two requests for the same address in, even at the same moment', function () {
+    $sandboxes = app(Sandboxes::class);
+    $hash = SandboxEmail::hash('twice@example.com');
+    $first = $sandboxes->reserve($hash, ['name' => 'A', 'email' => 'twice@example.com', 'lang' => 'ar'], 50);
+    $second = $sandboxes->reserve($hash, ['name' => 'A', 'email' => 'twice@example.com', 'lang' => 'ar'], 50);
+    expect($first->status)->toBe('reserved')->and($second->status)->toBe('used');
+
+    // The table itself refuses a second row for one address (the last guard, across servers).
+    expect(fn () => DB::connection('pgsql_platform')->table('sandbox_email_claims')->insert([
+        'id' => (string) Str::uuid(), 'email_hash' => $hash, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+    ]))->toThrow(UniqueConstraintViolationException::class);
+});
+
+it('checks the address: required, well formed, and on a domain that receives mail', function () {
+    askForSandbox(['email' => ''])->assertStatus(422)->assertJsonValidationErrors(['email']);
+    askForSandbox(['email' => 'not-an-address'])->assertStatus(422)->assertJsonValidationErrors(['email']);
+    askForSandbox(['name' => ''])->assertStatus(422)->assertJsonValidationErrors(['name']);
+    config(['sandbox.check_mail_domain' => true]);
+    $this->withHeader('Accept-Language', 'ar')->withServerVariables(['REMOTE_ADDR' => '10.1.0.1'])
+        ->postJson('/api/v1/public/sandbox', ['name' => 'Sara', 'email' => 'sara@nowhere.invalid'])
+        ->assertStatus(422)->assertJsonPath('errors.email.0', __('sandbox::sandbox.errors.email', [], 'ar'));
+    expect(SandboxEmailClaim::query()->count())->toBe(0);
+});
+
+it('checks Turnstile first: a failed or unreachable check uses up neither the address nor the hourly count', function () {
+    config(['sandbox.turnstile.secret' => '2x0000000000000000000000000000000AA', 'sandbox.per_ip_per_hour' => 1]);
+    $verify = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+    sandbox();
+
+    Http::fake([$verify => Http::sequence()
+        ->push(['success' => false, 'error-codes' => ['invalid-input-response']])
+        ->pushFailedConnection()->pushFailedConnection()
+        ->push(['success' => true, 'hostname' => 'evil.example'])
+        ->push(['success' => true, 'hostname' => 'landing.test']),
+    ]);
+    askForSandbox(['email' => 'cap@example.com', 'cf_turnstile_response' => 'bad'])->assertStatus(422)->assertJsonPath('type', 'captcha-failed');
+    // No answer at all: refused without asking Cloudflare.
+    askForSandbox(['email' => 'cap@example.com'])->assertStatus(422)->assertJsonPath('type', 'captcha-failed');
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r) => $r['secret'] === '2x0000000000000000000000000000000AA' && $r['response'] === 'bad' && $r['remoteip'] === '127.0.0.1');
+
+    // Cloudflare unreachable (tried twice): refused.
+    askForSandbox(['email' => 'cap@example.com', 'cf_turnstile_response' => 'slow'])->assertStatus(422)->assertJsonPath('type', 'captcha-failed');
+    Http::assertSentCount(3);
+
+    // From another site's widget: refused.
+    askForSandbox(['email' => 'cap@example.com', 'cf_turnstile_response' => 'ok'])->assertStatus(422);
+
+    expect(SandboxEmailClaim::query()->count())->toBe(0);
+    askForSandbox(['email' => 'cap@example.com', 'cf_turnstile_response' => 'ok'])->assertAccepted();
+    expect(SandboxEmailClaim::query()->count())->toBe(1);
+});
+
+it('lets the address ask again when its email could not be sent, and closes the sandbox nobody was told about', function () {
+    $academy = sandbox();
+    askForSandbox(['email' => 'bounce@example.com'])->assertAccepted();
+    $job = Queue::pushed(DeliverSandbox::class)->first();
+    Mail::shouldReceive('to')->andThrow(new RuntimeException('SMTP down'));
+    expect(fn () => app()->call([$job, 'handle']))->toThrow(RuntimeException::class);
+    // Tried again: the same sandbox (not a second one).
+    expect(fn () => app()->call([$job, 'handle']))->toThrow(RuntimeException::class)
+        ->and(Academy::query()->whereNotNull('sandbox_claimed_at')->count())->toBe(1);
+
+    $job->failed(new RuntimeException('SMTP down'));
+    expect(SandboxEmailClaim::query()->count())->toBe(0)
+        ->and($academy->refresh()->toTenantRef()->sandboxClosed())->toBeTrue()
+        ->and(json_encode($academy->sandbox_credentials))->not->toContain('password');
+    $this->artisan('platform:sandbox-sweep')->assertSuccessful();
+    expect(Academy::query()->find($academy->id))->toBeNull();
+
+    Mail::swap(new MailFake(new MailManager(app())));
+    sandbox();
+    askForSandbox(['email' => 'bounce@example.com'], '10.0.0.4')->assertAccepted();
+});
+
+it('releases a request whose queued work was lost, on the hourly sweep', function () {
+    askForSandbox(['email' => 'lost@example.com'])->assertAccepted();
+    $this->travel(31)->minutes();
+    $this->artisan('platform:sandbox-sweep')->expectsOutputToContain('released 1')->assertSuccessful();
+    expect(SandboxEmailClaim::query()->count())->toBe(0);
+});
+
+it('sends the email as the platform: the sandbox\'s own mail block lets it through and still drops the rest', function () {
+    config(['mail.default' => 'array']);
+    Mail::swap(new MailManager(app())); // the real mailer (array transport), so MessageSending's listeners run
+    $academy = sandbox();
+    askForSandbox(['email' => 'real@example.com'])->assertAccepted();
+    deliverQueued();
+    $messages = Mail::mailer('array')->getSymfonyTransport()->messages();
+    expect($messages)->toHaveCount(1)
+        ->and($messages[0]->getOriginalMessage()->getTo()[0]->getAddress())->toBe('real@example.com')
+        ->and($messages[0]->getOriginalMessage()->getHtmlBody())->toContain('owner@')
+        ->and($messages[0]->getOriginalMessage()->getTextBody())->toContain('#try&t=');
+
+    // Mail written inside the sandbox academy goes nowhere.
+    app(TenantContext::class)->run($academy->refresh()->toTenantRef(), fn () => Mail::raw('hello', fn ($m) => $m->to('someone@example.com')));
+    expect(Mail::mailer('array')->getSymfonyTransport()->messages())->toHaveCount(1);
 });
 
 it('refuses past the address\'s hourly limit, past the live cap, a filled hidden field, and while it is off', function () {
@@ -139,19 +346,24 @@ it('refuses past the address\'s hourly limit, past the live cap, a filled hidden
     sandbox();
 
     config(['sandbox.per_ip_per_hour' => 1]);
-    askForSandbox()->assertCreated();
+    askForSandbox()->assertAccepted();
     askForSandbox()->assertStatus(429)->assertJsonPath('type', 'too-many-requests');
-    askForSandbox([], '10.0.0.9')->assertCreated();
+    deliverQueued();
+    askForSandbox([], '10.0.0.9')->assertAccepted();
 
+    // Room for two: one handed out and one on its way fill it. The refused address is not used up.
     config(['sandbox.max_live' => 2]);
-    askForSandbox([], '10.0.0.10')->assertStatus(503)->assertJsonPath('type', 'sandbox-full');
+    askForSandbox(['email' => 'later@example.com'], '10.0.0.10')->assertStatus(503)->assertJsonPath('type', 'sandbox-full');
+    expect(SandboxEmailClaim::query()->count())->toBe(2);
+    config(['sandbox.max_live' => 3]);
+    askForSandbox(['email' => 'later@example.com'], '10.0.0.10')->assertAccepted();
 
     config(['sandbox.max_live' => 50]);
     askForSandbox(['website' => 'http://spam.example'], '10.0.0.11')->assertStatus(422);
 
     config(['sandbox.enabled' => false]);
     askForSandbox([], '10.0.0.12')->assertStatus(503)->assertJsonPath('type', 'sandbox-off');
-    expect(app(Sandboxes::class)->pooled())->toBe(1);
+    expect(app(Sandboxes::class)->pooled())->toBe(2);
 });
 
 it('lets only the landing page\'s origins call it from a browser', function () {
@@ -163,44 +375,56 @@ it('lets only the landing page\'s origins call it from a browser', function () {
         ->assertHeaderMissing('Access-Control-Allow-Origin');
 
     sandbox();
-    $this->withHeader('Origin', 'https://landing.test')->postJson('/api/v1/public/sandbox', [])
-        ->assertCreated()->assertHeader('Access-Control-Allow-Origin', 'https://landing.test');
+    $this->withHeader('Origin', 'https://landing.test')->postJson('/api/v1/public/sandbox', ['name' => 'Sara', 'email' => 'sara@example.com'])
+        ->assertAccepted()->assertHeader('Access-Control-Allow-Origin', 'https://landing.test');
+    $this->call('OPTIONS', '/api/v1/public/sandbox/show', [], [], [], ['HTTP_ORIGIN' => 'https://landing.test', 'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST'])
+        ->assertNoContent();
 });
 
-it('starts a sandbox\'s 24 hours again on each signed-in request, at most once a minute, and not for a visitor signed out', function () {
+it('keeps a sandbox for exactly 24 hours from the hand-out: signing in notes the visit but never extends it', function () {
     $academy = sandbox();
-    askForSandbox()->assertCreated();
+    handOut();
+    $academy->refresh();
+    $handedOut = $academy->sandbox_claimed_at;
     $back = now()->subHours(3)->startOfSecond();
     Academy::query()->whereKey($academy->id)->update(['sandbox_last_access_at' => $back]);
     $host = "http://{$academy->slug}.lms.test";
 
-    // Signed out: the sign-in page shows, the clock does not move.
+    // Signed out: the sign-in page shows, nothing is noted.
     $this->get("{$host}/admin/login")->assertOk()->assertSee('حساب تجريبي');
     expect($academy->refresh()->sandbox_last_access_at->equalTo($back))->toBeTrue();
 
     $owner = app(TenantContext::class)->run($academy->toTenantRef(), fn () => User::query()->where('email', 'like', 'owner@%')->firstOrFail());
     $this->actingAs($owner, 'web')->get("{$host}/admin")->assertOk();
-    $touched = $academy->refresh()->sandbox_last_access_at;
-    expect($touched->greaterThan($back))->toBeTrue();
+    $academy->refresh();
+    expect($academy->sandbox_last_access_at->greaterThan($back))->toBeTrue()
+        ->and($academy->sandbox_claimed_at->equalTo($handedOut))->toBeTrue()
+        ->and($academy->toTenantRef()->sandboxExpiresAt->equalTo($handedOut->addHours(24)))->toBeTrue();
 
-    // Within the minute: no second write.
-    Academy::query()->whereKey($academy->id)->update(['sandbox_last_access_at' => $back]);
-    $this->actingAs($owner, 'web')->get("{$host}/admin")->assertOk();
-    expect($academy->refresh()->sandbox_last_access_at->equalTo($back))->toBeTrue();
+    // 23 hours later, used all along: still the same end; at 24 hours it closes.
+    $this->travel(23)->hours();
+    Academy::query()->whereKey($academy->id)->update(['sandbox_last_access_at' => now()]);
+    expect($academy->refresh()->toTenantRef()->sandboxClosed())->toBeFalse();
+    $this->travel(61)->minutes();
+    expect($academy->refresh()->toTenantRef()->sandboxClosed())->toBeTrue();
+    $this->get("{$host}/admin")->assertStatus(410);
 });
 
-it('closes a sandbox idle for 24 hours: no page, no sign-in, no API, no one-click link, with the way to a new one', function () {
+it('closes a sandbox 24 hours after the hand-out: no page, no sign-in, no API, no one-click link, with the way to a new one', function () {
     $academy = sandbox();
-    $answer = askForSandbox()->assertCreated()->json();
-    Academy::query()->whereKey($academy->id)->update(['sandbox_last_access_at' => now()->subHours(25)]);
+    $got = handOut();
+    $link = enterAs($got['token'], 'owner')->assertOk()->json('url');
+    Academy::query()->whereKey($academy->id)->update(['sandbox_claimed_at' => now()->subHours(25)]);
     $host = "http://{$academy->slug}.lms.test";
 
     $this->get("{$host}/admin/login", ['Accept-Language' => 'en'])->assertStatus(410)
         ->assertSee('This demo account has expired')->assertSee('https://landing.test');
     $this->get("{$host}/admin/login", ['Accept-Language' => 'ar'])->assertStatus(410)->assertSee('انتهت مدة الحساب التجريبي');
-    $this->get($answer['enter_url'])->assertStatus(410);
+    $this->get($link)->assertStatus(410);
+    enterAs($got['token'], 'owner')->assertStatus(410);
+    $this->postJson('/api/v1/public/sandbox/show', ['token' => $got['token']])->assertStatus(410);
     $this->withHeaders(['X-Academy' => $academy->slug, 'Accept-Language' => 'en'])
-        ->postJson('/api/v1/auth/login', ['login' => $answer['accounts'][0]['email'], 'password' => $answer['accounts'][0]['password'], 'device_name' => 'pest'])
+        ->postJson('/api/v1/auth/login', ['login' => $got['mail']->roles[0]['email'], 'password' => $got['mail']->roles[0]['password'], 'device_name' => 'pest'])
         ->assertStatus(410)
         ->assertJsonPath('type', 'sandbox-expired')
         ->assertJsonPath('landing_url', 'https://landing.test');
@@ -213,9 +437,9 @@ it('closes a sandbox idle for 24 hours: no page, no sign-in, no API, no one-clic
 it('removes expired sandboxes whole, every hour, and never a live one or a real academy', function () {
     $expired = sandbox();
     $live = sandbox();
-    askForSandbox()->assertCreated();
-    askForSandbox([], '10.0.0.2')->assertCreated();
-    Academy::query()->whereKey($expired->id)->update(['sandbox_last_access_at' => now()->subHours(25)]);
+    handOut();
+    handOut([], '10.0.0.2');
+    Academy::query()->whereKey($expired->id)->update(['sandbox_claimed_at' => now()->subHours(25)]);
     $real = $this->createAcademy(['slug' => 'real']);
     $this->actAsTenant($real);
     User::factory()->withRole(Role::Owner)->create(['email' => 'owner@real.test']);
@@ -289,7 +513,7 @@ function enterAs(string $token, string $role)
 
 it('gives the visitor holding the access token a fresh one-click sign-in as each role, into its own panel', function () {
     $academy = sandbox();
-    $token = askForSandbox()->assertCreated()->json('access_token');
+    $token = handOut()['token'];
     $host = "http://{$academy->slug}.lms.test";
 
     foreach (['owner' => '/admin', 'scheduler' => '/admin', 'teacher' => '/teach', 'guardian' => '/my', 'student_kids' => '/my'] as $role => $panel) {
@@ -306,8 +530,8 @@ it('gives the visitor holding the access token a fresh one-click sign-in as each
 it('refuses a wrong token, an unknown role, a sandbox whose time ran out, and a link into another academy', function () {
     $academy = sandbox();
     $other = sandbox();
-    $token = askForSandbox()->assertCreated()->json('access_token');
-    $otherToken = askForSandbox([], '10.0.0.3')->assertCreated()->json('access_token');
+    $token = handOut()['token'];
+    $otherToken = handOut([], '10.0.0.3')['token'];
 
     enterAs(str_repeat('x', 48), 'owner')->assertNotFound()->assertJsonPath('type', 'sandbox-unknown');
     enterAs($token, 'superadmin')->assertStatus(422);
@@ -318,13 +542,13 @@ it('refuses a wrong token, an unknown role, a sandbox whose time ran out, and a 
     $this->get(str_replace($other->slug, $academy->slug, $url))->assertNotFound();
     expect(auth('web')->check())->toBeFalse();
 
-    Academy::query()->whereKey($academy->id)->update(['sandbox_last_access_at' => now()->subHours(25)]);
+    Academy::query()->whereKey($academy->id)->update(['sandbox_claimed_at' => now()->subHours(25)]);
     enterAs($token, 'owner')->assertStatus(410)->assertJsonPath('type', 'sandbox-expired');
 });
 
 it('switches roles from inside a sandbox in one click, and shows no switcher anywhere else', function () {
     $academy = sandbox();
-    $token = askForSandbox()->assertCreated()->json('access_token');
+    $token = handOut()['token'];
     $host = "http://{$academy->slug}.lms.test";
 
     $this->get(enterAs($token, 'teacher')->json('url'));
@@ -391,26 +615,27 @@ it('copies the template into each new sandbox in seconds: new ids, its own addre
         ->and(Hash::check($accounts['owner']['password'], $copiedOwner->password))->toBeTrue();
 
     // The template is never handed out, and stays while it is the newest.
-    askForSandbox()->assertCreated()->assertJsonPath('academy.slug', $academy->slug);
+    $mail = handOut()['mail'];
+    expect($mail->appCode)->toBe($academy->slug);
     $this->artisan('platform:sandbox-sweep')->assertSuccessful();
     expect(Academy::query()->find($tpl->id))->not->toBeNull();
 });
 
-it('hands out a fresh copy at once when the pool is empty and there is a template', function () {
+it('copies a fresh sandbox for the email at once when the pool is empty and there is a template', function () {
     app(PrepareSandbox::class)->template();
     expect(app(Sandboxes::class)->pooled())->toBe(0);
 
-    $answer = askForSandbox()->assertCreated()->json();
+    $mail = handOut()['mail'];
 
-    expect($answer['academy']['slug'])->toStartWith('try-')
-        ->and(Academy::query()->where('slug', $answer['academy']['slug'])->value('sandbox_claimed_at'))->not->toBeNull();
+    expect($mail->appCode)->toStartWith('try-')
+        ->and(Academy::query()->where('slug', $mail->appCode)->value('sandbox_claimed_at'))->not->toBeNull();
 });
 
 it('makes the template again each day, drops the pool\'s copies of the old one, and removes the old template later', function () {
     $old = app(PrepareSandbox::class)->template();
     $visitors = sandbox();
     $pooled = sandbox();
-    askForSandbox()->assertCreated()->assertJsonPath('academy.slug', $visitors->slug);
+    expect(handOut()['mail']->appCode)->toBe($visitors->slug);
     Academy::query()->whereKey($old->id)->update(['sandbox_template_at' => now()->subDay()]);
     Academy::query()->whereIn('id', [$visitors->id, $pooled->id])->update(['sandbox_ready_at' => now()->subDay()]);
 

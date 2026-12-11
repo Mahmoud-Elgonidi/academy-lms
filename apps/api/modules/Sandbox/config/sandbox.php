@@ -11,17 +11,31 @@ $origins = array_values(array_filter(array_map('trim', explode(',', (string) env
 return [
     'enabled' => (bool) env('SANDBOX_ENABLED', false),
 
-    // A handed-out sandbox is removed this many hours after its last signed-in request.
+    // A handed-out sandbox is closed and removed exactly this many hours after it was handed out (using it does not extend it).
     'ttl_hours' => (int) env('SANDBOX_TTL_HOURS', 24),
 
-    // Sandboxes kept seeded and waiting, so a visitor gets one at once (seeding the demo takes a while).
-    'pool_size' => (int) env('SANDBOX_POOL_SIZE', 2),
+    // Sandboxes copied ahead and waiting, so a visitor's email leaves at once (a copy takes about 6 s, longer
+    // under load). With 4 SANDBOX_WORKERS, 30 lets 100 visitors in the same second all have their email in
+    // under two minutes (docs/architecture/02, section 30); each waiting copy is about 5 MB in the database.
+    'pool_size' => (int) env('SANDBOX_POOL_SIZE', 30),
 
-    // At most this many handed-out sandboxes alive at once (the server's room); then "try again shortly".
-    'max_live' => (int) env('SANDBOX_MAX_LIVE', 50),
+    // At most this many sandboxes alive or on their way at once (the server's room); then "try again shortly".
+    'max_live' => (int) env('SANDBOX_MAX_LIVE', 150),
 
-    // One address may make this many sandboxes an hour.
+    // One address may ask for this many sandboxes an hour, and send this many requests a minute.
     'per_ip_per_hour' => (int) env('SANDBOX_PER_IP_PER_HOUR', 3),
+    'per_ip_per_minute' => (int) env('SANDBOX_PER_IP_PER_MINUTE', 10),
+
+    // Whether an address's domain must have mail servers (MX, else A) to be taken (email:dns).
+    'check_mail_domain' => (bool) env('SANDBOX_CHECK_MAIL_DOMAIN', true),
+
+    // Cloudflare Turnstile on the landing page's form: the secret checks each answer here (siteverify);
+    // without one nothing is checked (a warning in the log). The site key is the landing page's own.
+    'turnstile' => [
+        'secret' => (string) env('TURNSTILE_SECRET_KEY', ''),
+        'site_key' => (string) env('TURNSTILE_SITE_KEY', ''),
+        'verify_url' => 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+    ],
 
     // The SaaS plan a sandbox is on (its code), so every area shows.
     'plan' => env('SANDBOX_PLAN', 'pro'),

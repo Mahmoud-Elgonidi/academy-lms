@@ -48,6 +48,15 @@ case "${1:-web}" in
         }
         keep designer --queue=designer --tries=1 --timeout=1000 --max-time=3600 & pids=$!
         keep assist --queue=assist --tries=3 --timeout=240 --max-time=3600 & pids="$pids $!"
+        # The public sandbox's emails (DeliverSandbox: a copy of the template, ~6 s, then the email) on their
+        # own SANDBOX_WORKERS workers, only where the sandbox is on.
+        if [ "${SANDBOX_ENABLED:-false}" = "true" ]; then
+            s="${SANDBOX_WORKERS:-4}"
+            while [ "$s" -gt 0 ]; do
+                keep --queue=sandbox --tries=6 --timeout=120 --max-time=3600 & pids="$pids $!"
+                s=$((s - 1))
+            done
+        fi
         n="${QUEUE_WORKERS:-2}"
         while [ "$n" -gt 0 ]; do
             keep --queue=notifications,default --tries=3 --max-time=3600 & pids="$pids $!"

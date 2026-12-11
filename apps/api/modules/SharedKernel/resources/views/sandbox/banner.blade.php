@@ -4,7 +4,8 @@
     <div class="lms-sandbox-band" role="status">
         <strong>{{ __('shared::sandbox.banner') }}</strong>
         @if ($tenant->sandboxExpiresAt)
-            <span>· {{ __('shared::sandbox.until', ['time' => $tenant->sandboxExpiresAt->locale(app()->getLocale())->diffForHumans()]) }}</span>
+            @php($ends = $tenant->sandboxExpiresAt->setTimezone(app(\Modules\SharedKernel\Time\ViewerTimezone::class)->effective())->locale(app()->getLocale()))
+            <span>· {{ __('shared::sandbox.until', ['time' => $ends->translatedFormat(\Modules\SharedKernel\Time\Clock::pattern(app()->getLocale() === 'ar' ? 'l j F، H:i' : 'l j F, H:i')), 'left' => $ends->diffForHumans()]) }}</span>
         @endif
         {{-- The role switcher, when the Sandbox module is installed. --}}
         @includeIf('sandbox::switcher', ['style' => 'band'])

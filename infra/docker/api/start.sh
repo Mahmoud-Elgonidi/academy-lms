@@ -52,6 +52,16 @@ php artisan schedule:work >/tmp/schedule.log 2>&1 &
 # Notifications go out from the queue. sync.sh restarts the worker after an
 # update (queue:restart), and this loop starts it again on the new code.
 ( while true; do php artisan queue:work --queue=notifications,default --tries=3 --max-time=3600 >>/tmp/queue.log 2>&1; sleep 1; done ) &
+# The public sandbox's emails (Sandbox\Jobs\DeliverSandbox) have their own workers, SANDBOX_WORKERS of
+# them (each may copy a sandbox from the template, about 6 s), so a burst of visitors never waits behind
+# the notifications, nor they behind it.
+if [ "${SANDBOX_ENABLED:-false}" = "true" ]; then
+    n="${SANDBOX_WORKERS:-4}"
+    while [ "$n" -gt 0 ]; do
+        ( while true; do php artisan queue:work --queue=sandbox --tries=6 --timeout=120 --max-time=3600 >>/tmp/sandbox-queue.log 2>&1; sleep 1; done ) &
+        n=$((n - 1))
+    done
+fi
 # The games designer (console › Game studio) works on its own queue: a round takes minutes.
 ( while true; do php artisan queue:work designer --queue=designer --tries=1 --timeout=1000 --max-time=3600 >>/tmp/designer.log 2>&1; sleep 1; done ) &
 

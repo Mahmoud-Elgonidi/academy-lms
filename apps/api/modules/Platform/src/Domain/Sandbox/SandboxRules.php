@@ -5,9 +5,10 @@ namespace Modules\Platform\Domain\Sandbox;
 use Carbon\CarbonImmutable;
 
 /**
- * The public sandbox's clock, pure: a handed-out sandbox lives TTL hours past
- * its last signed-in request (a sliding window), and that request is written
- * down at most once a minute.
+ * The public sandbox's clock, pure: a handed-out sandbox lives exactly TTL
+ * hours from the moment it was handed out, however much it is used (the last
+ * signed-in request is still written down, at most once a minute, as a
+ * statistic only).
  */
 final class SandboxRules
 {
@@ -17,13 +18,13 @@ final class SandboxRules
     /** A sandbox still being made after this long is taken as failed and removed. */
     public const PREPARING_HOURS = 2;
 
-    public static function expiresAt(CarbonImmutable $lastAccess, int $ttlHours): CarbonImmutable
+    public static function expiresAt(CarbonImmutable $handedOut, int $ttlHours): CarbonImmutable
     {
-        return $lastAccess->addHours(max(1, $ttlHours));
+        return $handedOut->addHours(max(1, $ttlHours));
     }
 
-    public static function expired(CarbonImmutable $lastAccess, int $ttlHours, CarbonImmutable $now): bool
+    public static function expired(CarbonImmutable $handedOut, int $ttlHours, CarbonImmutable $now): bool
     {
-        return self::expiresAt($lastAccess, $ttlHours)->lessThanOrEqualTo($now);
+        return self::expiresAt($handedOut, $ttlHours)->lessThanOrEqualTo($now);
     }
 }

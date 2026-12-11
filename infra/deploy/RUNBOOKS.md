@@ -447,8 +447,12 @@ health page shows their date, and the files refused this week.
 "Try it yourself" on the landing page (`SANDBOX_*` settings, docs/architecture/02, section 30).
 
 - **Before turning it on** (`SANDBOX_ENABLED=true`), once per database, as the superuser: `GRANT SET ON PARAMETER session_replication_role TO lms_owner;` (it is in `database/setup/roles.sql` for new servers). Without it the hourly sweep cannot remove a sandbox (its append-only tables refuse a delete) and `platform:sandbox-sweep` reports each failure.
-- The pool: `docker compose exec app php artisan sandbox:pool` fills it now (2-3 minutes each). The worker for the `designer` queue must run (it does in the image).
-- A sandbox to remove now: set its `sandbox_last_access_at` back a day in the console's database, then `php artisan platform:sandbox-sweep`.
+- The pool: `docker compose exec app php artisan sandbox:pool` fills it now (the daily template takes 2-3 minutes, each copy about 6 s). The worker for the `designer` queue must run (it does in the image).
+- Sign-ins go by email only, so real mail must be set (the platform's `MAIL_*`); the sandbox email leaves as the platform, from `MAIL_FROM_ADDRESS`.
+- Turnstile: a widget for the landing page's domain(s) in the Cloudflare dashboard; its site key in the landing page's `config.js`, its secret as `TURNSTILE_SECRET_KEY` here (never in git). Without the secret nothing is checked (a warning in the log).
+- Workers: `SANDBOX_WORKERS` (default 4) take the `sandbox` queue in the worker container; with `SANDBOX_POOL_SIZE=30` that holds 100 visitors in the same second under two minutes. They need room: raise `WORKER_MEMORY` (about 1g) and `WORKER_CPUS` (2 or more), and Postgres does most of each copy's work.
+- A sandbox to remove now: set its `sandbox_claimed_at` back a day in the console's database, then `php artisan platform:sandbox-sweep`.
+- An email address that should be allowed to ask again: delete its row from `sandbox_email_claims` (by `email_hash`: `php artisan tinker` → `Modules\Sandbox\Support\SandboxEmail::hash('…')`).
 - Turning it off: `SANDBOX_ENABLED=false`; live sandboxes keep working until their time runs out and are swept as usual.
 
 ## A government changed its clock rules (tzdata)

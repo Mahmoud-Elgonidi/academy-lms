@@ -42,10 +42,12 @@ return [
     'sandbox-full' => 'All demo accounts are in use right now. Please try again shortly.',
     'sandbox-unknown' => 'No such demo account.',
     'sandbox-off' => 'Demo accounts are not available on this server.',
+    'sandbox-email-used' => 'This email address already had its demo academy. Please request a live demo instead.',
+    'captcha-failed' => 'We could not verify that you are not a bot. Please try again.',
     // The web pages of a sandbox whose time ran out (the API answers sandbox-expired).
     'sandbox_page' => [
         'title' => 'This demo account has expired',
-        'body' => 'A demo account and its data are deleted 24 hours after the last sign-in, and this one has run out. You can make a new one in a minute.',
+        'body' => 'A demo account and its data are deleted 24 hours after it was made, and this one has run out. You can ask for a new one with another email address, or request a live demo.',
         'again' => 'Try it again',
     ],
 ];

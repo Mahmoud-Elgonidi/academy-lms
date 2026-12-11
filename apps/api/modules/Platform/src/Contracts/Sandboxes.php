@@ -5,14 +5,17 @@ namespace Modules\Platform\Contracts;
 use Modules\Platform\Contracts\DTOs\NewAcademy;
 use Modules\Platform\Contracts\DTOs\SandboxAccess;
 use Modules\Platform\Contracts\DTOs\SandboxClaim;
+use Modules\Platform\Contracts\DTOs\SandboxRequest;
+use Modules\Platform\Contracts\DTOs\SandboxReservation;
 use Modules\Platform\Contracts\DTOs\SandboxTemplate;
 use Modules\SharedKernel\Tenancy\TenantRef;
 
 /**
  * The public sandbox's academies (docs/architecture/02, section 30): made
- * into a warm pool, handed out once each, kept alive by signed-in requests
- * and removed whole when idle for SANDBOX_TTL_HOURS. Only academies made here
- * are sandboxes; the permanent demo academy never is.
+ * into a warm pool, asked for by an email address (one sandbox per address,
+ * ever), handed out once each, and removed whole SANDBOX_TTL_HOURS after they
+ * were handed out. Only academies made here are sandboxes; the permanent demo
+ * academy never is.
  */
 interface Sandboxes
 {
@@ -43,13 +46,38 @@ interface Sandboxes
     public function discardOlderThanTemplate(): int;
 
     /**
-     * Hands one ready sandbox out (each only once, safe under concurrent requests), starting its clock,
-     * with what the visitor typed; its passwords leave the platform's database with the answer (who each role
-     * is stays, for one-click sign-ins), and so does a new access token, kept only as a hash. Null: none ready.
+     * An email address (its hash: Sandbox\Support\SandboxEmail) asks for a sandbox. Once per address,
+     * ever (the claim outlives the sandbox), safe under concurrent requests: the claim is written first,
+     * and the second of two at once finds it. Refused while $maxLive sandboxes are alive or on their way
+     * (requests still pending count), and then nothing is kept. What the visitor typed is kept encrypted
+     * until the email has left.
      *
-     * @param  array<string, string>  $contact
+     * @param  array<string, string>  $contact  name, email, lang
      */
-    public function claim(array $contact): ?SandboxClaim;
+    public function reserve(string $emailHash, array $contact, int $maxLive): SandboxReservation;
+
+    /** A request made by reserve(): pending or sent, with what the visitor typed while pending; null when gone. */
+    public function request(string $requestId): ?SandboxRequest;
+
+    /**
+     * Hands one ready sandbox out for a pending request (each sandbox only once, safe under concurrent
+     * requests), starting its clock (SANDBOX_TTL_HOURS from now, fixed), with a new access token, kept only
+     * as a hash. Asked again for the same request (its email did not leave), it gives the same sandbox with
+     * a new token. The passwords stay (encrypted) until delivered(). Null: none ready.
+     */
+    public function claim(string $requestId): ?SandboxClaim;
+
+    /** The request's email left: the sandbox's passwords and the visitor's address go; the claim stays for good. */
+    public function delivered(string $requestId): void;
+
+    /**
+     * The request's email could not be sent after all: the address may ask again (its claim goes), and the
+     * sandbox handed out for it, if any, is closed (the sweep removes it).
+     */
+    public function release(string $requestId): void;
+
+    /** Releases requests pending longer than $minutes (their queued work was lost). How many. */
+    public function releaseStale(int $minutes): int;
 
     /** The handed-out sandbox this access token was given with (expired or not: the caller decides), or null. */
     public function byToken(string $token): ?SandboxAccess;
@@ -63,10 +91,10 @@ interface Sandboxes
     /** Handed-out sandboxes whose time has not run out. */
     public function live(): int;
 
-    /** A signed-in request in the sandbox: its clock starts again (written at most once a minute). */
+    /** A signed-in request in the sandbox, noted (at most once a minute) for statistics; its clock does not move. */
     public function touch(TenantRef $academy): void;
 
-    /** @return list<TenantRef> sandboxes to remove: handed out and idle past the TTL, never finished being made, or a template a newer one replaced */
+    /** @return list<TenantRef> sandboxes to remove: handed out more than the TTL ago, never finished being made, or a template a newer one replaced */
     public function expired(): array;
 
     /** Removes a sandbox academy whole: every row of every table, its files, its address. Never a real academy. */

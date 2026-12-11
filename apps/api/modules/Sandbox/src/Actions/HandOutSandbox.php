@@ -3,38 +3,34 @@
 namespace Modules\Sandbox\Actions;
 
 use Illuminate\Support\Facades\RateLimiter;
-use Modules\Identity\Contracts\SandboxAccounts;
+use Modules\Platform\Contracts\DTOs\SandboxReservation;
 use Modules\Platform\Contracts\Sandboxes;
-use Modules\Platform\Contracts\TenantDirectory;
-use Modules\Sandbox\Jobs\RefillSandboxPool;
-use Modules\Sandbox\Support\SandboxRoles;
+use Modules\Sandbox\Jobs\DeliverSandbox;
+use Modules\Sandbox\Support\SandboxEmail;
 use Modules\SharedKernel\Http\ProblemException;
-use Modules\SharedKernel\Tenancy\TenantContext;
 
 /**
- * "Try it yourself" on the landing page (docs/architecture/02, section 30):
- * a visitor gets a ready sandbox from the pool, its sign-ins (one per role,
- * each with its own password), the addresses of its panels and a signed link
- * that signs them in as the owner, and an access token for one-click
- * sign-ins as any role later (EnterSandbox). Refused while the server is off for it
- * (503 sandbox-off), when this address made SANDBOX_PER_IP_PER_HOUR already
- * (429), when SANDBOX_MAX_LIVE sandboxes are alive (503 sandbox-full), or
- * while none is ready (503 sandbox-preparing; the pool is being filled). An
- * empty pool with a template gets a copy made on the spot (seconds).
- * After each one handed out the pool is filled again from the queue.
+ * "Try it yourself" on the landing page (docs/architecture/02, section 30): a
+ * visitor asks for a sandbox with their name and email address, and its way in
+ * goes to that address only (DeliverSandbox, from the queue, in a minute or
+ * two); the answer says where it went (masked) and nothing else: no password,
+ * no token, no link. One sandbox per address, ever (SandboxEmail: +tags and
+ * Gmail's dots are the same inbox), 409 sandbox-email-used. Refused while the
+ * server is off for it (503 sandbox-off), when this address asked
+ * SANDBOX_PER_IP_PER_HOUR times already (429), and when SANDBOX_MAX_LIVE
+ * sandboxes are alive or on their way (503 sandbox-full, the address not used
+ * up). The Turnstile check comes before this (SandboxController).
  */
 final class HandOutSandbox
 {
-    public function __construct(
-        private readonly Sandboxes $sandboxes,
-        private readonly SandboxAccounts $accounts,
-        private readonly TenantDirectory $directory,
-        private readonly TenantContext $tenants,
-    ) {}
+    /** What the answer promises: the email within this many minutes. */
+    public const EXPECTED_MINUTES = 2;
+
+    public function __construct(private readonly Sandboxes $sandboxes) {}
 
     /**
-     * @param  array{name?: string, email?: string, lang?: string}  $contact
-     * @return array<string, mixed>
+     * @param  array{name: string, email: string, lang: string}  $contact
+     * @return array{status: string, email: string, expected_minutes: int}
      */
     public function handle(array $contact, string $ip): array
     {
@@ -47,64 +43,19 @@ final class HandOutSandbox
         if (RateLimiter::tooManyAttempts($key, $perHour)) {
             throw new ProblemException(429, 'too-many-requests', '', ['retry_after' => RateLimiter::availableIn($key)]);
         }
-        if ($this->sandboxes->live() >= max(1, (int) config('sandbox.max_live', 50))) {
-            throw new ProblemException(503, 'sandbox-full', '', ['retry_after' => 300]);
-        }
 
-        $claim = $this->sandboxes->claim($contact);
-        if ($claim === null && $this->sandboxes->template() !== null) {
-            // The pool ran dry: a copy of the template takes seconds, so the visitor gets one now.
-            try {
-                app(PrepareSandbox::class)->handle();
-                $claim = $this->sandboxes->claim($contact);
-            } catch (\Throwable $e) {
-                report($e);
-            }
+        $contact['lang'] = $contact['lang'] === 'en' ? 'en' : 'ar';
+        $reservation = $this->sandboxes->reserve(SandboxEmail::hash($contact['email']), $contact, (int) config('sandbox.max_live', 150));
+        if ($reservation->status === SandboxReservation::USED) {
+            throw new ProblemException(409, 'sandbox-email-used');
         }
-        RefillSandboxPool::dispatch();
-        if ($claim === null) {
-            throw new ProblemException(503, 'sandbox-preparing', '', ['retry_after' => 30]);
+        if ($reservation->status === SandboxReservation::FULL) {
+            throw new ProblemException(503, 'sandbox-full', '', ['retry_after' => 300]);
         }
         RateLimiter::hit($key, 3600);
 
-        $academy = $claim->academy;
-        $base = $this->directory->baseUrl($academy);
-        $lang = ($contact['lang'] ?? 'ar') === 'en' ? 'en' : 'ar';
+        DeliverSandbox::dispatch((string) $reservation->requestId);
 
-        return $this->tenants->run($academy, function () use ($claim, $academy, $base, $lang): array {
-            $accounts = [];
-            $all = (array) ($claim->credentials['accounts'] ?? []);
-            $names = $this->accounts->names(array_values(array_map(fn (array $a) => (string) $a['user_id'], $all)));
-            foreach ($all as $role => $account) {
-                $panel = SandboxRoles::ACCOUNTS[$role][1] ?? 'family';
-                $accounts[] = [
-                    'role' => $role,
-                    'panel' => $panel,
-                    'name' => $names[$account['user_id']] ?? '',
-                    'email' => $account['email'],
-                    'password' => $account['password'],
-                    'sign_in_url' => $base.SandboxRoles::PANEL_PATHS[$panel].'/login',
-                ];
-            }
-            $owner = $claim->credentials['accounts']['owner']['user_id'] ?? null;
-
-            return [
-                'academy' => ['slug' => $academy->slug, 'name' => $lang === 'en' ? $academy->nameEn : $academy->nameAr, 'url' => $base],
-                'expires_at' => $claim->expiresAt->toIso8601String(),
-                // Kept by the landing page: with it, POST public/sandbox/enter signs in as any role later on.
-                'access_token' => $claim->accessToken,
-                'ttl_hours' => (int) config('sandbox.ttl_hours', 24),
-                'enter_url' => $owner === null ? null : $this->accounts->signInUrl((string) $owner, $claim->expiresAt),
-                'panels' => [
-                    'academy' => $base.SandboxRoles::PANEL_PATHS['academy'],
-                    'teach' => $base.SandboxRoles::PANEL_PATHS['teach'],
-                    'family' => $base.SandboxRoles::PANEL_PATHS['family'],
-                    'portal' => config('sandbox.portal') ? $base.'/'.$lang : null,
-                ],
-                // The phone app finds the academy by this code (X-Academy).
-                'app_academy_code' => $academy->slug,
-                'accounts' => $accounts,
-            ];
-        });
+        return ['status' => 'sent', 'email' => SandboxEmail::mask($contact['email']), 'expected_minutes' => self::EXPECTED_MINUTES];
     }
 }

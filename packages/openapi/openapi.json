@@ -24191,8 +24191,8 @@
         "/v1/public/sandbox": {
             "post": {
                 "operationId": "sandbox.store",
-                "description": "Hands out a copy of the demo academy for SANDBOX_TTL_HOURS from the last sign-in: its address, the\nsign-ins of each role with their own passwords, the panels and a signed link that signs the owner in.\nThe passwords are shown once; the access token in the answer asks later for one-click sign-ins (enter).",
-                "summary": "Make me a sandbox",
+                "description": "Checks the Turnstile answer, then takes the visitor's name and email address: a copy of the demo\nacademy goes to that address alone (one per address, ever), with every role's sign-in and one-click\nlinks. The answer says only where it went (masked) and how soon: no password, token or link.",
+                "summary": "Send me a sandbox",
                 "tags": [
                     "Sandbox"
                 ],
@@ -24208,23 +24208,19 @@
                     }
                 ],
                 "requestBody": {
+                    "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
                                 "type": "object",
                                 "properties": {
                                     "name": {
-                                        "type": [
-                                            "string",
-                                            "null"
-                                        ],
+                                        "type": "string",
+                                        "minLength": 2,
                                         "maxLength": 120
                                     },
                                     "email": {
-                                        "type": [
-                                            "string",
-                                            "null"
-                                        ],
+                                        "type": "string",
                                         "format": "email",
                                         "maxLength": 190
                                     },
@@ -24246,20 +24242,205 @@
                                         ],
                                         "description": "Hidden on the page: a person leaves it empty.",
                                         "maxLength": 200
+                                    },
+                                    "cf_turnstile_response": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "maxLength": 2048
                                     }
-                                }
+                                },
+                                "required": [
+                                    "name",
+                                    "email"
+                                ]
                             }
                         }
                     }
                 },
                 "responses": {
-                    "201": {
+                    "202": {
                         "description": "",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
-                                    "additionalProperties": {}
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "const": "sent"
+                                        },
+                                        "email": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "***"
+                                                    ]
+                                                }
+                                            ]
+                                        },
+                                        "expected_minutes": {
+                                            "type": "integer",
+                                            "const": 2
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "email",
+                                        "expected_minutes"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/ProblemException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/ThrottleRequestsException"
+                    }
+                },
+                "security": []
+            }
+        },
+        "/v1/public/sandbox/show": {
+            "post": {
+                "operationId": "sandbox.show",
+                "description": "With the access token from the sandbox's email: the academy, its fixed end, and each role's person\nand sign-in address (never a password).",
+                "summary": "What my sandbox is",
+                "tags": [
+                    "Sandbox"
+                ],
+                "parameters": [
+                    {
+                        "name": "Accept-Language",
+                        "in": "header",
+                        "description": "ar or en: the language of labels and errors.",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "ar"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "token": {
+                                        "type": "string",
+                                        "minLength": 32,
+                                        "maxLength": 128
+                                    }
+                                },
+                                "required": [
+                                    "token"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "academy": {
+                                            "type": "object",
+                                            "properties": {
+                                                "slug": {
+                                                    "type": "string"
+                                                },
+                                                "name_ar": {
+                                                    "type": "string"
+                                                },
+                                                "name_en": {
+                                                    "type": "string"
+                                                },
+                                                "url": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "slug",
+                                                "name_ar",
+                                                "name_en",
+                                                "url"
+                                            ]
+                                        },
+                                        "expires_at": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "ttl_hours": {
+                                            "type": "integer"
+                                        },
+                                        "app_academy_code": {
+                                            "type": "string"
+                                        },
+                                        "accounts": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "role": {
+                                                        "type": "string"
+                                                    },
+                                                    "panel": {
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "string"
+                                                            },
+                                                            {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    ""
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    "email": {
+                                                        "type": "string"
+                                                    },
+                                                    "sign_in_url": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "role",
+                                                    "panel",
+                                                    "name",
+                                                    "email",
+                                                    "sign_in_url"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "academy",
+                                        "expires_at",
+                                        "ttl_hours",
+                                        "app_academy_code",
+                                        "accounts"
+                                    ]
                                 }
                             }
                         }
@@ -24277,7 +24458,7 @@
         "/v1/public/sandbox/enter": {
             "post": {
                 "operationId": "sandbox.enter",
-                "description": "With the access token handed out with the sandbox: a link, good for a few minutes, that signs the\nbrowser out of whoever it was and in as this role of the sandbox, opening the role's own panel.",
+                "description": "With the access token from the sandbox's email: a link, good for a few minutes, that signs the\nbrowser out of whoever it was and in as this role of the sandbox, opening the role's own panel.",
                 "summary": "Sign in as a role",
                 "tags": [
                     "Sandbox"
