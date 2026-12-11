@@ -7,10 +7,12 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Platform\Actions\CreateAcademy;
+use Modules\Platform\Actions\Sandbox\CloneSandbox;
 use Modules\Platform\Actions\Sandbox\PurgeSandbox;
 use Modules\Platform\Contracts\DTOs\NewAcademy;
 use Modules\Platform\Contracts\DTOs\SandboxAccess;
 use Modules\Platform\Contracts\DTOs\SandboxClaim;
+use Modules\Platform\Contracts\DTOs\SandboxTemplate;
 use Modules\Platform\Contracts\Sandboxes;
 use Modules\Platform\Domain\Sandbox\SandboxRules;
 use Modules\Platform\Models\Academy;
@@ -22,6 +24,7 @@ final class PlatformSandboxes implements Sandboxes
     public function __construct(
         private readonly CreateAcademy $create,
         private readonly PurgeSandbox $purge,
+        private readonly CloneSandbox $clone,
     ) {}
 
     public function create(NewAcademy $academy): TenantRef
@@ -36,6 +39,40 @@ final class PlatformSandboxes implements Sandboxes
     {
         $academy = Academy::query()->where('is_sandbox', true)->findOrFail($academyId);
         $academy->forceFill(['sandbox_ready_at' => CarbonImmutable::now(), 'sandbox_credentials' => $credentials])->save();
+    }
+
+    public function markTemplate(string $academyId): void
+    {
+        $academy = Academy::query()->where('is_sandbox', true)->whereNull('sandbox_claimed_at')->findOrFail($academyId);
+        $academy->forceFill(['sandbox_template_at' => CarbonImmutable::now()])->save();
+    }
+
+    public function template(): ?SandboxTemplate
+    {
+        $academy = Academy::query()->where('is_sandbox', true)->whereNotNull('sandbox_template_at')
+            ->orderByDesc('sandbox_template_at')->first();
+
+        return $academy === null ? null : new SandboxTemplate($academy->toTenantRef(), $academy->sandbox_template_at);
+    }
+
+    public function copyTemplate(SandboxTemplate $template, string $academyId): void
+    {
+        $this->clone->handle($template->academy->id, $academyId);
+    }
+
+    public function discardOlderThanTemplate(): int
+    {
+        $template = $this->template();
+        if ($template === null) {
+            return 0;
+        }
+        $old = Academy::query()->where('is_sandbox', true)->whereNull('sandbox_claimed_at')->whereNull('sandbox_template_at')
+            ->whereNotNull('sandbox_ready_at')->where('sandbox_ready_at', '<', $template->seededAt)->pluck('id');
+        foreach ($old as $id) {
+            $this->purge->handle((string) $id);
+        }
+
+        return $old->count();
     }
 
     public function claim(array $contact): ?SandboxClaim
@@ -112,7 +149,10 @@ final class PlatformSandboxes implements Sandboxes
         return Academy::query()->where('is_sandbox', true)
             ->where(fn ($q) => $q
                 ->where(fn ($q) => $q->whereNotNull('sandbox_claimed_at')->where('sandbox_last_access_at', '<=', $now->subHours($this->ttl())))
-                ->orWhere(fn ($q) => $q->whereNull('sandbox_ready_at')->where('created_at', '<=', $now->subHours(SandboxRules::PREPARING_HOURS))))
+                ->orWhere(fn ($q) => $q->whereNull('sandbox_ready_at')->whereNull('sandbox_template_at')->where('created_at', '<=', $now->subHours(SandboxRules::PREPARING_HOURS)))
+                // A template a newer one replaced, once no copy can still be reading it.
+                ->orWhere(fn ($q) => $q->whereNotNull('sandbox_template_at')->where('sandbox_template_at', '<=', $now->subHours(SandboxRules::PREPARING_HOURS))
+                    ->whereKeyNot($this->template()?->academy->id ?? '00000000-0000-0000-0000-000000000000')))
             ->orderBy('created_at')->get()
             ->map(fn (Academy $a) => $a->toTenantRef())->all();
     }

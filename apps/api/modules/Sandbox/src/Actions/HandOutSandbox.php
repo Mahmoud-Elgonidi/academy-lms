@@ -19,7 +19,8 @@ use Modules\SharedKernel\Tenancy\TenantContext;
  * sign-ins as any role later (EnterSandbox). Refused while the server is off for it
  * (503 sandbox-off), when this address made SANDBOX_PER_IP_PER_HOUR already
  * (429), when SANDBOX_MAX_LIVE sandboxes are alive (503 sandbox-full), or
- * while none is ready (503 sandbox-preparing; the pool is being filled).
+ * while none is ready (503 sandbox-preparing; the pool is being filled). An
+ * empty pool with a template gets a copy made on the spot (seconds).
  * After each one handed out the pool is filled again from the queue.
  */
 final class HandOutSandbox
@@ -51,6 +52,15 @@ final class HandOutSandbox
         }
 
         $claim = $this->sandboxes->claim($contact);
+        if ($claim === null && $this->sandboxes->template() !== null) {
+            // The pool ran dry: a copy of the template takes seconds, so the visitor gets one now.
+            try {
+                app(PrepareSandbox::class)->handle();
+                $claim = $this->sandboxes->claim($contact);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
         RefillSandboxPool::dispatch();
         if ($claim === null) {
             throw new ProblemException(503, 'sandbox-preparing', '', ['retry_after' => 30]);

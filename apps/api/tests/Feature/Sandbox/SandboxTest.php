@@ -350,3 +350,78 @@ it('switches roles from inside a sandbox in one click, and shows no switcher any
     auth('web')->logout();
     $this->actingAs($teacher, 'web')->followingRedirects()->get('http://real.lms.test/teach')->assertOk()->assertDontSee('lms-sandbox-roles', false)->assertDontSee('lms-sandbox-band', false);
 });
+
+it('copies the template into each new sandbox in seconds: new ids, its own addresses and files, nothing pointing back', function () {
+    $template = app(PrepareSandbox::class)->template();
+    $tpl = Academy::query()->findOrFail($template->id);
+    expect($tpl->sandbox_template_at)->not->toBeNull()
+        ->and($tpl->sandbox_ready_at)->toBeNull()
+        ->and(app(Sandboxes::class)->pooled())->toBe(0)
+        ->and(app(Sandboxes::class)->template()?->academy->id)->toBe($tpl->id);
+
+    // Something of the template's that names its own ids and slug: a file, and a row pointing at another row.
+    $owner = app(TenantContext::class)->run($template, fn () => User::query()->where('email', "owner@{$tpl->slug}.sandbox.test")->firstOrFail());
+    app(TenantContext::class)->run($template, fn () => app(AuditTrail::class)->record('sandbox.test', 'user', $owner->id, ['path' => "academies/{$tpl->id}/note.txt", 'who' => $owner->email]));
+    Storage::disk('local')->put("academies/{$tpl->id}/note.txt", 'from the template');
+
+    $academy = sandbox();
+
+    expect($academy->id)->not->toBe($tpl->id)
+        ->and($academy->sandbox_ready_at)->not->toBeNull()
+        ->and($academy->name_en)->toBe($tpl->name_en)
+        ->and(Storage::disk('local')->get("academies/{$academy->id}/note.txt"))->toBe('from the template');
+
+    $users = fn (string $id) => DB::connection('pgsql_platform')->table('users')->where('academy_id', $id)->orderBy('email')->get();
+    $copied = $users($academy->id);
+    expect($copied)->toHaveCount($users($tpl->id)->count())
+        ->and($copied->pluck('id')->intersect($users($tpl->id)->pluck('id')))->toBeEmpty()
+        ->and($copied->pluck('email')->filter(fn ($e) => ! str_ends_with($e, "@{$academy->slug}.sandbox.test")))->toBeEmpty();
+
+    $audit = DB::connection('pgsql_platform')->table('audit_logs')->where('academy_id', $academy->id)->where('action', 'sandbox.test')->first();
+    $copiedOwner = $copied->firstWhere('email', "owner@{$academy->slug}.sandbox.test");
+    expect($audit)->not->toBeNull()
+        ->and($audit->subject_id)->toBe($copiedOwner->id)
+        ->and((string) $audit->data)
+        ->toContain($academy->id)->not->toContain($tpl->id)->not->toContain($tpl->slug);
+
+    // Its address is its own; each role signs in with its own fresh password.
+    expect(DB::connection('pgsql_platform')->table('academy_domains')->where('academy_id', $academy->id)->value('host'))->toStartWith($academy->slug.'.');
+    $accounts = $academy->sandbox_credentials['accounts'];
+    expect($accounts['owner']['user_id'])->toBe($copiedOwner->id)
+        ->and(Hash::check($accounts['owner']['password'], $copiedOwner->password))->toBeTrue();
+
+    // The template is never handed out, and stays while it is the newest.
+    askForSandbox()->assertCreated()->assertJsonPath('academy.slug', $academy->slug);
+    $this->artisan('platform:sandbox-sweep')->assertSuccessful();
+    expect(Academy::query()->find($tpl->id))->not->toBeNull();
+});
+
+it('hands out a fresh copy at once when the pool is empty and there is a template', function () {
+    app(PrepareSandbox::class)->template();
+    expect(app(Sandboxes::class)->pooled())->toBe(0);
+
+    $answer = askForSandbox()->assertCreated()->json();
+
+    expect($answer['academy']['slug'])->toStartWith('try-')
+        ->and(Academy::query()->where('slug', $answer['academy']['slug'])->value('sandbox_claimed_at'))->not->toBeNull();
+});
+
+it('makes the template again each day, drops the pool\'s copies of the old one, and removes the old template later', function () {
+    $old = app(PrepareSandbox::class)->template();
+    $visitors = sandbox();
+    $pooled = sandbox();
+    askForSandbox()->assertCreated()->assertJsonPath('academy.slug', $visitors->slug);
+    Academy::query()->whereKey($old->id)->update(['sandbox_template_at' => now()->subDay()]);
+    Academy::query()->whereIn('id', [$visitors->id, $pooled->id])->update(['sandbox_ready_at' => now()->subDay()]);
+
+    expect(RefillSandboxPool::templateDue(app(Sandboxes::class)))->toBeTrue();
+    $new = app(PrepareSandbox::class)->template();
+    expect(RefillSandboxPool::templateDue(app(Sandboxes::class)))->toBeFalse()
+        ->and(app(Sandboxes::class)->discardOlderThanTemplate())->toBe(1)
+        ->and(Academy::query()->find($pooled->id))->toBeNull()
+        ->and(Academy::query()->find($visitors->id))->not->toBeNull();
+
+    $this->artisan('platform:sandbox-sweep')->assertSuccessful();
+    expect(Academy::query()->find($old->id))->toBeNull()
+        ->and(Academy::query()->find($new->id))->not->toBeNull();
+});

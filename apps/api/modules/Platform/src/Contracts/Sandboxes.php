@@ -5,6 +5,7 @@ namespace Modules\Platform\Contracts;
 use Modules\Platform\Contracts\DTOs\NewAcademy;
 use Modules\Platform\Contracts\DTOs\SandboxAccess;
 use Modules\Platform\Contracts\DTOs\SandboxClaim;
+use Modules\Platform\Contracts\DTOs\SandboxTemplate;
 use Modules\SharedKernel\Tenancy\TenantRef;
 
 /**
@@ -24,6 +25,22 @@ interface Sandboxes
      * @param  array<string, mixed>  $credentials
      */
     public function markReady(string $academyId, array $credentials): void;
+
+    /** Its demo data is in and it is never handed out: the pool's sandboxes are copied from it from now on. */
+    public function markTemplate(string $academyId): void;
+
+    /** The newest template, or null (then a sandbox is seeded whole). */
+    public function template(): ?SandboxTemplate;
+
+    /**
+     * Copies every row of the template into a new sandbox made by create() (its own rows replaced): every
+     * id new, every reference to them and to the template's slug rewritten; then its files. Seconds, where
+     * seeding takes minutes.
+     */
+    public function copyTemplate(SandboxTemplate $template, string $academyId): void;
+
+    /** Removes the pool's sandboxes made before the newest template (yesterday's data). How many went. */
+    public function discardOlderThanTemplate(): int;
 
     /**
      * Hands one ready sandbox out (each only once, safe under concurrent requests), starting its clock,
@@ -49,7 +66,7 @@ interface Sandboxes
     /** A signed-in request in the sandbox: its clock starts again (written at most once a minute). */
     public function touch(TenantRef $academy): void;
 
-    /** @return list<TenantRef> sandboxes to remove: handed out and idle past the TTL, or never finished being made */
+    /** @return list<TenantRef> sandboxes to remove: handed out and idle past the TTL, never finished being made, or a template a newer one replaced */
     public function expired(): array;
 
     /** Removes a sandbox academy whole: every row of every table, its files, its address. Never a real academy. */

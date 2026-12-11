@@ -35,6 +35,7 @@ use Modules\SharedKernel\Tenancy\TenantRef;
  * @property ?CarbonImmutable $sandbox_last_access_at
  * @property ?array<string, mixed> $sandbox_credentials
  * @property ?array<string, mixed> $sandbox_contact
+ * @property ?CarbonImmutable $sandbox_template_at the sandbox template's seeding (never handed out; copied into the pool)
  */
 final class Academy extends Model
 {
@@ -63,6 +64,7 @@ final class Academy extends Model
             'sandbox_ready_at' => 'immutable_datetime',
             'sandbox_claimed_at' => 'immutable_datetime',
             'sandbox_last_access_at' => 'immutable_datetime',
+            'sandbox_template_at' => 'immutable_datetime',
             'sandbox_credentials' => 'encrypted:array',
             'sandbox_contact' => 'encrypted:array',
         ];
