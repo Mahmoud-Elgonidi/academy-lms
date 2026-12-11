@@ -32,7 +32,7 @@ use Modules\SharedKernel\Tenancy\TenantRef;
  * @property bool $is_sandbox a visitor's try-out academy (Sandbox\PlatformSandboxes)
  * @property ?CarbonImmutable $sandbox_ready_at
  * @property ?CarbonImmutable $sandbox_claimed_at
- * @property ?CarbonImmutable $sandbox_last_access_at
+ * @property ?CarbonImmutable $sandbox_last_access_at the last signed-in request (a statistic: the clock runs from sandbox_claimed_at)
  * @property ?array<string, mixed> $sandbox_credentials
  * @property ?array<string, mixed> $sandbox_contact
  * @property ?CarbonImmutable $sandbox_template_at the sandbox template's seeding (never handed out; copied into the pool)
@@ -90,7 +90,7 @@ final class Academy extends Model
             audience: $this->audience ?? Audience::DEFAULT,
             sandbox: (bool) $this->is_sandbox,
             sandboxExpiresAt: $this->is_sandbox && $this->sandbox_claimed_at !== null
-                ? SandboxRules::expiresAt($this->sandbox_last_access_at ?? $this->sandbox_claimed_at, (int) config('sandbox.ttl_hours', 24))
+                ? SandboxRules::expiresAt($this->sandbox_claimed_at, (int) config('sandbox.ttl_hours', 24))
                 : null,
         );
     }
