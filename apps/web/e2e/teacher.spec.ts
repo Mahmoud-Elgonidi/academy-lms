@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { fixtures, lessonNow } from './backend';
 import { expect, fitsTheScreen, noRawKeys, test } from './helpers';
 import { TEACHER_PAGES } from './pages';
@@ -28,9 +29,15 @@ test('the week moves back and forth', async ({ page }) => {
   await expect(page.locator('h1')).toHaveText(title);
 });
 
+// A one-to-one lesson's report still to write. The list also has group lessons' reports (Khaled's adults: the class's
+// form, a row per student; groups.spec.ts writes one) and absence notes, each with a form of its own.
+function privateReportsWaiting(page: Page) {
+  return page.getByRole('region', { name: 'بانتظارك' }).locator('a[data-format="private"]').filter({ hasNotText: 'ملاحظة غياب' });
+}
+
 test('a report without the ratings is not sent', async ({ page }) => {
   await page.goto('/ar/teach/reports');
-  const open = page.getByRole('region', { name: 'بانتظارك' }).getByRole('link').filter({ hasNotText: 'ملاحظة غياب' });
+  const open = privateReportsWaiting(page);
   await open.first().click();
   await page.getByRole('button', { name: 'أرسل التقرير' }).click();
   await expect(page.getByText('اختر التركيز والمستوى العام.')).toBeVisible();
@@ -39,7 +46,7 @@ test('a report without the ratings is not sent', async ({ page }) => {
 
 test('a lesson report is written and sent', async ({ page }) => {
   await page.goto('/ar/teach/reports');
-  const open = page.getByRole('region', { name: 'بانتظارك' }).getByRole('link').filter({ hasNotText: 'ملاحظة غياب' });
+  const open = privateReportsWaiting(page);
   await open.first().click();
   await expect(page.getByText('خطة اليوم')).toBeVisible();
 
