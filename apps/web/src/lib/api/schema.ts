@@ -2386,6 +2386,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/sandbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send me a sandbox
+         * @description Checks the Turnstile answer, then takes the visitor's name and email address: a copy of the demo
+         *     academy goes to that address alone (one per address, ever), with every role's sign-in and one-click
+         *     links. The answer says only where it went (masked) and how soon: no password, token or link.
+         */
+        post: operations["sandbox.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/sandbox/show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What my sandbox is
+         * @description With the access token from the sandbox's email: the academy, its fixed end, and each role's person
+         *     and sign-in address (never a password).
+         */
+        post: operations["sandbox.show"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/sandbox/enter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in as a role
+         * @description With the access token from the sandbox's email: a link, good for a few minutes, that signs the
+         *     browser out of whoever it was and in as this role of the sandbox, opening the role's own panel.
+         */
+        post: operations["sandbox.enter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/teacher/shifts": {
         parameters: {
             query?: never;
@@ -12230,6 +12294,143 @@ export interface operations {
                 };
             };
             401: components["responses"]["AuthenticationException"];
+            422: components["responses"]["ValidationException"];
+            429: components["responses"]["ThrottleRequestsException"];
+        };
+    };
+    "sandbox.store": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description ar or en: the language of labels and errors.
+                 * @example ar
+                 */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: email */
+                    email: string;
+                    /** @enum {string|null} */
+                    lang?: "ar" | "en" | null;
+                    /** @description Hidden on the page: a person leaves it empty. */
+                    website?: string | null;
+                    cf_turnstile_response?: string | null;
+                };
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "sent";
+                        email: string | "***";
+                        /** @constant */
+                        expected_minutes: 2;
+                    };
+                };
+            };
+            409: components["responses"]["ProblemException"];
+            422: components["responses"]["ValidationException"];
+            429: components["responses"]["ThrottleRequestsException"];
+        };
+    };
+    "sandbox.show": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description ar or en: the language of labels and errors.
+                 * @example ar
+                 */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        academy: {
+                            slug: string;
+                            name_ar: string;
+                            name_en: string;
+                            url: string;
+                        };
+                        expires_at: string | null;
+                        ttl_hours: number;
+                        app_academy_code: string;
+                        accounts: {
+                            role: string;
+                            panel: string;
+                            name: string | "";
+                            email: string;
+                            sign_in_url: string;
+                        }[];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+            429: components["responses"]["ThrottleRequestsException"];
+        };
+    };
+    "sandbox.enter": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description ar or en: the language of labels and errors.
+                 * @example ar
+                 */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    /** @enum {string} */
+                    role: "owner" | "scheduler" | "accountant" | "sales" | "teacher" | "guardian" | "student_kids" | "student_middle" | "student_teen" | "student_adult";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        role: string;
+                        panel: string | "family";
+                        expires_at: string;
+                    };
+                };
+            };
             422: components["responses"]["ValidationException"];
             429: components["responses"]["ThrottleRequestsException"];
         };
