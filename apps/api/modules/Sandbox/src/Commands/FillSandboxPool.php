@@ -6,12 +6,13 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Modules\Platform\Contracts\Sandboxes;
 use Modules\Sandbox\Jobs\RefillSandboxPool;
-use Modules\Sandbox\Support\SeedProcess;
 
 /**
- * Fills the sandbox pool up to SANDBOX_POOL_SIZE now, one after another (the
- * scheduler runs it every five minutes; a queued refill already at work holds
- * the same lock, and then this leaves it to that). Says how long each took.
+ * Fills the sandbox pool up to SANDBOX_POOL_SIZE now, one after another, each
+ * a copy of the sandbox template, and seeds a new template when there is none
+ * from today (the scheduler runs it every five minutes; a queued refill
+ * already at work holds the same lock, and then this leaves it to that). Says
+ * how long each took.
  */
 final class FillSandboxPool extends Command
 {
@@ -27,9 +28,7 @@ final class FillSandboxPool extends Command
             return self::SUCCESS;
         }
         $done = Cache::lock(RefillSandboxPool::LOCK, 3600)->get(function () use ($sandboxes): bool {
-            while (RefillSandboxPool::short($sandboxes)) {
-                $this->line(SeedProcess::run());
-            }
+            RefillSandboxPool::fill($sandboxes, fn (string $line) => $this->line($line));
 
             return true;
         });

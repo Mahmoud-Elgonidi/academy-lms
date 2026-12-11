@@ -49,7 +49,9 @@ final class SandboxAccountsService implements SandboxAccounts
         if ($user === null) {
             return null;
         }
-        DB::table('users')->where('id', $user->id)->update(['password' => Hash::make($password)]);
+        // Ten rounds, not the app's twelve: a sandbox's passwords are random (about 62 bits) and live a day,
+        // and ten of them are made for each sandbox while the pool is filled (about four seconds saved).
+        DB::table('users')->where('id', $user->id)->update(['password' => Hash::make($password, ['rounds' => 10])]);
         $this->identity->endSessions((string) $user->id);
 
         return (string) $user->id;

@@ -2288,12 +2288,20 @@ stateDiagram-v2
 ### الحالة (`academies`، بتاع Platform)
 - `is_sandbox` (بس للأكاديميات اللي اتعملت هنا، ومافيش أكاديمية حقيقية بتتعلّم كده)، `sandbox_ready_at` (البيانات اتزرعت)، `sandbox_claimed_at` (اتسلّمت لزائر؛ فاضية: مستنية في الـ pool)، `sandbox_last_access_at`، `sandbox_credentials` (مشفّرة: الباسوردات لحد ما تتسلّم، وبعدها مين كل دور بس من غير باسورد)، `sandbox_contact` (اللي الزائر كتبه، مشفّر)، `sandbox_access_hash` (sha256 لتوكن الزائر). قيد في الداتابيز: الأكاديمية الحقيقية كل دول فاضيين فيها.
 
-### الإنشاء: pool جاهز
-- زرع الداتا التجريبية كلها بياخد دقيقتين لـ٣، فبيتعمل مسبقًا: `Sandbox\Actions\PrepareSandbox` (أكاديمية جديدة `try-xxxxxxxxxx` بخطة `SANDBOX_PLAN`، و`DemoAcademySeeder` كله، والعناوين تتغيّر من `@demo.test` لـ `@{slug}.sandbox.test` عشان تدوير باسوردات الديمو مايوصلهاش، وباسورد عشوائي لكل حساب، وباسورد خاص لكل دور، ومن غير تحقق بخطوتين). كل واحدة في process PHP لوحدها (`sandbox:prepare`، عن طريق `SeedProcess`): الموديولز بتحفظ حاجات الأكاديمية طول عمر الـ process.
-- `RefillSandboxPool` (على طابور `designer` الطويل) و`sandbox:pool` كل ٥ دقايق بيخلّوا فيه `SANDBOX_POOL_SIZE` جاهزين، تحت قفل واحد.
+### الإنشاء: قالب يومي ونسخ منه في ثواني (30.6)
+- **القالب:** أكاديمية sandbox (`tpl-xxxxxxxxxx`، و`sandbox_template_at` فيها وقت الزرع) بتتزرع فيها الداتا التجريبية كلها مرة واحدة في اليوم: `PrepareSandbox::template()` في process PHP لوحدها (`sandbox:prepare --template` عن طريق `SeedProcess`)، لأن الموديولز بتحفظ حاجات الأكاديمية طول عمر الـ process. ده بياخد دقيقتين لـ٣. الزرع: `DemoAcademySeeder` كله، والعناوين تتغيّر من `@demo.test` لـ `@{slug}.sandbox.test` عشان تدوير باسوردات الديمو مايوصلهاش، وباسورد عشوائي لكل حساب، ومن غير تحقق بخطوتين. القالب عمره ما بيتسلّم (`sandbox_ready_at` فاضية).
+- **النسخة:** `PrepareSandbox::handle()` بتعمل أكاديمية جديدة `try-xxxxxxxxxx` بخطة `SANDBOX_PLAN`، وتنسخ فيها القالب (`Sandboxes::copyTemplate` ← `Platform\Actions\Sandbox\CloneSandbox`)، وتدّي كل دور باسورد خاص بيه. ده بياخد حوالي ٦ ثواني. النسخ في معاملة واحدة على اتصال المالك، وبيشتغل على كل جدول فيه `academy_id` من غير قايمة جداول:
+  - كل `id` بياخد UUIDv7 جديد بنفس وقت القديم.
+  - أي عمود uuid، وأي uuid مكتوب جوه نص أو JSON (مسارات الملفات، الإشعارات، الإعدادات)، بيتعدّل حسب الخريطة. فمافيش صف في النسخة بيشاور على القالب.
+  - الـ slug بتاع القالب جوه النصوص بيبقى بتاع النسخة.
+  - الـ RLS مفروضة، فالقراءة بتتعمل والقالب هو الـ tenant في جداول مؤقتة، والكتابة والنسخة هي الـ tenant. الـ triggers والـ foreign keys واقفة للمعاملة دي بس، زي `PurgeSandbox`.
+  - النسخة بتحتفظ بعنوانها (`academy_domains`)، وأسرار الدخول (التوكنات، وأكواد OTP، والـ impersonations) ماتتنسخش. وبعدين بتتنسخ الملفات.
+- **التواريخ ماتتحركش:** تحريكها بيبوّظ حاجات محسوبة منها، زي شهر استحقاق المعلّم ويوم الحصة الأسبوعية. عشان كده القالب بيتزرع من جديد كل يوم (`RefillSandboxPool::templateDue`، بتوقيت الأكاديمية)، ونسخ الـ pool اللي اتعملت من قالب قديم بتتمسح (`discardOlderThanTemplate`). والقالب القديم بيتمسح في الـ sweep بعد ساعتين.
+- **الـ pool:** `RefillSandboxPool` (على طابور `designer` الطويل) و`sandbox:pool` كل ٥ دقايق، تحت قفل واحد (`RefillSandboxPool::fill`). الأول بيعملوا قالب لو مافيش واحد من النهارده، وبعدين بيكمّلوا `SANDBOX_POOL_SIZE` نسخة. لو مافيش قالب خالص، الأكاديمية بتتزرع كلها زي القالب. ولو الزائر لقى الـ pool فاضي ولسه فيه قالب (حتى لو قديم ولسه الجديد بيتزرع)، بتتعملّه نسخة في نفس الطلب.
+- باسوردات الأدوار بتتعمل بـ bcrypt بعشر جولات بدل ١٢، لأنها عشوائية (حوالي ٦٢ bit) وعمرها يوم، وده بيوفّر حوالي ٤ ثواني في كل نسخة.
 
 ### التسليم: `POST /api/v1/public/sandbox`
-- من غير تسجيل دخول ولا أكاديمية. CORS للأصول اللي في `SANDBOX_ALLOWED_ORIGINS` بس. حقل مخفي (honeypot) لو اتملى: 422. `SANDBOX_PER_IP_PER_HOUR` لكل عنوان (429)، و`SANDBOX_MAX_LIVE` عايشين في نفس الوقت (503 `sandbox-full`)، ولو مافيش جاهز: 503 `sandbox-preparing` مع `retry_after`، ولو مقفول: 503 `sandbox-off`.
+- من غير تسجيل دخول ولا أكاديمية. CORS للأصول اللي في `SANDBOX_ALLOWED_ORIGINS` بس. حقل مخفي (honeypot) لو اتملى: 422. `SANDBOX_PER_IP_PER_HOUR` لكل عنوان (429)، و`SANDBOX_MAX_LIVE` عايشين في نفس الوقت (503 `sandbox-full`)، ولو مافيش جاهز ولا قالب نتنسخ منه: 503 `sandbox-preparing` مع `retry_after`، ولو مقفول: 503 `sandbox-off`.
 - `Platform\Contracts\Sandboxes::claim` بياخد أقدم واحدة جاهزة (`for update skip locked`: ماتتسلّمش مرتين)، ويبدأ الساعة. الرد: العنوان، الباسوردات (مرة واحدة)، روابط اللوحات، رمز التطبيق، و`access_token`.
 - `POST /api/v1/public/sandbox/enter` {token, role}: رابط موقّع جديد (١٠ دقايق) يخرّج المتصفح من أي حساب ويدخّله بالدور ده على لوحته (الإدارة `/admin`، المعلّم `/teach`، الأسرة `/my`): `identity.sandbox.enter`. توكن غلط: 404 `sandbox-unknown`، خلصت مدتها: 410.
 - جوه الأكاديمية التجريبية: الشريط فوق كل لوحة فيه قائمة تبديل الدور (`RoleSwitcher`، لحد مسجّل دخول بحساب من أدوارها بس)، وصفحة «حساب غلط» فيها «ادخل كـ…» على طول.
@@ -2305,7 +2313,7 @@ stateDiagram-v2
 ### المدة: ٢٤ ساعة من آخر دخول
 - كل طلب من حد مسجّل دخول بيرجّع الساعة من الأول (`ResolveTenant` → `Sandboxes::touch`، مرة في الدقيقة بالكتير عن طريق الكاش).
 - بعد `SANDBOX_TTL_HOURS` من غير دخول (أو لو لسه في الـ pool): أي صفحة أو API أو تسجيل دخول بيرجّع 410 (`SandboxExpired`): صفحة بالعربي والإنجليزي فيها رابط صفحة الهبوط، والـ API `sandbox-expired` مع `landing_url`.
-- `platform:sandbox-sweep` كل ساعة بيمسح كل اللي خلصت (واللي اتعطّلت في الإنشاء بعد ساعتين): `PurgeSandbox` على اتصال المالك، كل جدول فيه `academy_id` (مع إيقاف الـ triggers للمعاملة دي بس: `session_replication_role = replica`، محتاجة GRANT من superuser)، وبعدين الأكاديمية نفسها، وملفاتها على كل الـ disks. مستحيل يمسح أكاديمية مش sandbox.
+- `platform:sandbox-sweep` كل ساعة بيمسح كل اللي خلصت (واللي اتعطّلت في الإنشاء بعد ساعتين، والقالب اللي جه بعده قالب أحدث بعد ساعتين): `PurgeSandbox` على اتصال المالك، كل جدول فيه `academy_id` (مع إيقاف الـ triggers للمعاملة دي بس: `session_replication_role = replica`، محتاجة GRANT من superuser)، وبعدين الأكاديمية نفسها، وملفاتها على كل الـ disks. مستحيل يمسح أكاديمية مش sandbox.
 
 ### الأمان: مافيش حاجة بتطلع
 - `TenantContext::inSandbox()`: الإيميل (`SandboxOutbound` و`MailChannel`) والواتساب والـ SMS والـ push بيروحوا للـ log، والدفع بوابة `demo` بس (`GatewayManager`، ومن غير Stripe Connect)، والفيديو `external` بس، والذكاء الاصطناعي على سلسلة الديمو، وشحن رصيد المنصة وترقية الخطة مرفوضين (`NotInSandbox`)، وكود OTP مابيتبعتش. ZATCA عندنا QR محلي بس، مافيش إرسال.
