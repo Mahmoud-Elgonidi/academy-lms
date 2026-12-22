@@ -185,8 +185,9 @@ final class SignIn extends Login
     /**
      * After a way in that proved who it is (a right one-time code, or Google or
      * Apple), the authenticator app's step when two-step sign-in is on: held in
-     * Filament's own shape (identifier, the user's scoped key and the form's
-     * hash), so its challenge form finds the person. Ten minutes to finish it.
+     * Filament's own shape (identifier, the user's scoped key, the password's
+     * key and the form's hash; one missing and its challenge form comes empty),
+     * so it finds the person. Ten minutes to finish it.
      */
     private function startAuthenticatorStep(Authenticatable $user): bool
     {
@@ -198,6 +199,7 @@ final class SignIn extends Login
         $this->userUndertakingMultiFactorAuthentication = encrypt([
             'identifier' => $user->getAuthIdentifier(),
             'userKey' => Filament::getUserScopedAuthIdentifier($user),
+            'passwordKey' => $this->getUserUndertakingMultiFactorAuthenticationPasswordKey($user),
             'loginDataHash' => $this->getMultiFactorChallengeLoginDataHash(),
         ]);
         $this->codePassed = encrypt([$user->getAuthIdentifier(), now()->addMinutes(10)->getTimestamp()]);
