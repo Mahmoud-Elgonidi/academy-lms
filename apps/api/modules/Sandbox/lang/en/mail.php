@@ -57,6 +57,6 @@ return [
     'cta_body' => 'We will set up a live demo on data close to your academy\'s and answer your questions.',
     'cta' => 'Request a live demo',
     'contact' => 'or write to us at :email',
-    'footer' => 'Sanad is made by Progma Tech, Istanbul.',
+    'footer' => 'Sanad is made by Progma, Istanbul.',
     'footer_why' => 'You received this email because a demo academy was requested with this address on the Sanad page. If it was not you, ignore it: the academy is deleted on its own after 24 hours.',
 ];

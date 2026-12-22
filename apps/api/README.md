@@ -1,6 +1,6 @@
 # Sanad API
 
-Laravel 13 modular monolith: the REST API, the Filament back office and (later) the queue workers for Sanad (Progma Tech's LMS).
+Laravel 13 modular monolith: the REST API, the Filament back office and (later) the queue workers for Sanad (Progma's LMS).
 The architecture is in [`docs/architecture`](../../docs/architecture/README.md).
 
 ## What's here so far
