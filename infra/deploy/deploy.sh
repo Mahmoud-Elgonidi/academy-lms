@@ -246,10 +246,15 @@ SANDBOX_TTL_HOURS=24
 SANDBOX_POOL_SIZE=2
 SANDBOX_MAX_LIVE=50
 SANDBOX_PER_IP_PER_HOUR=3
+SANDBOX_PER_IP_PER_MINUTE=10
+SANDBOX_CHECK_MAIL_DOMAIN=true
 SANDBOX_PLAN=pro
 SANDBOX_PORTAL=true
 SANDBOX_LANDING_URL=https://sanadlms.com
 SANDBOX_ALLOWED_ORIGINS=https://sanadlms.com,https://www.sanadlms.com
+# Cloudflare Turnstile on the landing page's form: blank, nothing is checked (a warning in the log).
+TURNSTILE_SECRET_KEY=
+TURNSTILE_SITE_KEY=
 
 # Malware scanning of uploads (RUNBOOKS.md, "Scanning uploads"): off until the server can spare
 # about 1.5 GB of memory for clamd; then COMPOSE_PROFILES=scan and UPLOAD_SCANNER=clamav.

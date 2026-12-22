@@ -1,7 +1,7 @@
 {
     "openapi": "3.1.2",
     "info": {
-        "title": "Academy LMS",
+        "title": "Sanad",
         "version": "1.0.0",
         "description": "The API of the family and teacher apps (one shared app for every academy, or an academy's own).\n\n**Which academy.** A request is for one academy: the bearer token decides it once signed in; before\nthat, send `X-Academy: {slug}` (or call the academy's own host). Finding one's accounts\n(`/v1/accounts/code`, `/v1/accounts/code/verify`) needs no academy.\n\n**Signing in.** `POST /v1/auth/login` (password), or a one-time code: `POST /v1/auth/code`, then\n`/v1/auth/code/verify`. The shared app starts with discovery: `/v1/accounts/code`,\n`/v1/accounts/code/verify` (the person's accounts in every academy), then `/v1/accounts/sign-in` for\neach one it adds. Each sign-in answers a token: send it as `Authorization: Bearer \u2026`.\n\n**Times.** Every instant is `{utc, local, timezone, label}`: `local` and `label` are in the viewer's zone\n(`X-Timezone` with an IANA name, else the profile's, else the academy's). Weekly times and leave are on\nthe teacher's clock.\n\n**Language.** `Accept-Language: ar` or `en`; labels and errors come back in it.\n\n**Errors.** RFC 7807 (`application/problem+json`): `type`, `title`, `status`, and `errors` per field\nfor a 422.\n\n**Retries.** Writes that move money or lessons take an `Idempotency-Key`: the same key answers the\nfirst response for a day; the same key with another body is a 409."
     },
